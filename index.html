@@ -109,7 +109,7 @@ button{-webkit-user-select:none;user-select:none}
  input,select,textarea{font-size:16px}
  .part button{width:44px;height:44px;flex-shrink:0}
  .part .row{gap:5px}
- .part .row>b{min-width:19px;text-align:center}
+
  .part button:active{transform:scale(.94)}
 }
 @media screen and (max-width:900px) and (min-height:500px){
@@ -134,9 +134,24 @@ button{-webkit-user-select:none;user-select:none}
  #basket{min-height:46px}
  #shop>small{font-size:11px;line-height:1.3}
 }
+.part .stepper{display:inline-flex;min-width:152px;justify-content:flex-end;align-items:center;gap:4px;margin-left:auto}
+.part .qty{width:56px;height:44px;border-radius:9px;font-size:16px;font-weight:600;background:#f1f6ff;color:#134fab}
+#qtyDialog{width:min(92%,360px);overflow-wrap:anywhere}
+#qtyInput{font-size:24px;text-align:center;width:100%;margin:12px 0}
+#qtyDialog button{flex:1}
+#qtyError{color:#b22;min-height:24px}
 </style>
 <header><b>汽配工厂　<span class="badge">V0.3 试用</span></b><nav id="nav"></nav><small id="online">连接中</small><select id="role" aria-label="操作人"><option>妈妈</option><option>爸爸</option></select></header>
-<main id="app"><section><h2>已连到 Mac</h2>正在加载配件台。如果一直停在这里，请用 Safari 打开并检查是否允许 JavaScript。</section></main><footer>局域网体验版 · 本地账套 · AI 未接入 · 与智慧记独立</footer><dialog id="box"></dialog><div id="msg" role="status"></div>
+<main id="app"><section><h2>已连到 Mac</h2>正在加载配件台。如果一直停在这里，请用 Safari 打开并检查是否允许 JavaScript。</section></main><footer>局域网体验版 · 本地账套 · AI 未接入 · 与智慧记独立</footer><dialog id="box"></dialog>
+<dialog id="qtyDialog" aria-labelledby="qtyTitle">
+ <form onsubmit="event.preventDefault();applyQty()">
+  <h2 id="qtyTitle">输入数量</h2><b id="qtyPart"></b>
+  <input id="qtyInput" aria-label="配件数量" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="输入数量" oninput="$('qtyError').textContent=''">
+  <small>每种最多 9999，输入 0 从清单移除。</small>
+  <div id="qtyError" role="alert"></div>
+  <div class="row"><button type="button" onclick="$('qtyDialog').close()">取消</button><button class="blue" type="submit">确定</button></div>
+ </form>
+</dialog><div id="msg" role="status"></div>
 <style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;border-top:1px solid #dae3f1;padding:14px 0;overflow-wrap:anywhere}label{display:block;margin:8px 0}dialog{max-height:90vh}#msg{max-width:90vw}nav button{padding:9px 12px}#items{overflow-wrap:anywhere}</style><script src="/xlsx.js"></script>
 <script>
 const $=id=>document.getElementById(id), app=$('app'),box=$('box'),uid=()=>crypto.getRandomValues(new Uint32Array(4)).join('-'),user=uid(),key=location.hash.slice(1)
@@ -160,7 +175,7 @@ async function api(op='',fields={}){
  const sig=x=>JSON.stringify([x.rev,Object.entries(x.locks).map(([k,l])=>[k,l.user,l.ask])])
  let changed=!d||sig(d)!==sig(n)
  d=n
- if(!op&&changed&&!box.open){
+ if(!op&&changed&&!box.open&&!$('qtyDialog').open){
  if(current&&!ord()){current=0;page='总览';render()}else if(page==='资料')return true;else if(page==='开单'&&$('queue')){$('queue').innerHTML=list(page==='总览'?4:5);$('stats').innerHTML=stats();if(manual){$('shopClient').innerHTML=options(cartClient);drawShop()}}
  else if(current||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()
  }
@@ -460,7 +475,30 @@ function drawShop(reset=false){
 }
 function partCard(x,q){
  const step=(symbol,n)=>`<button class="${n>0?'blue':'sel'}" data-id="${esc(x.id)}" aria-label="${n>0?'增加':'减少'}${esc(x.name)}" onclick="stepCart(this.dataset.id,${n})">${symbol}</button>`
- return `<div class="part"><b>${esc(x.name)}</b><small>${esc([x.code,x.cat].filter(Boolean).join(' · '))}</small><div class="row"><strong class="space">${money(x.price)}</strong>${x.price===null?'<small>请在商品档案补价</small>':(q?step('−',-1)+'<b>'+q+'</b>':'')+step('＋',1)}</div></div>`
+ return `<div class="part"><b>${esc(x.name)}</b><small>${esc([x.code,x.cat].filter(Boolean).join(' · '))}</small><div class="row"><strong class="space">${money(x.price)}</strong>${x.price===null?'<small>请在商品档案补价</small>':`<span class="stepper">${q?step('−',-1):''}<button class="qty" data-id="${esc(x.id)}" aria-label="输入数量 ${esc(x.name)}" onclick="editQty(this.dataset.id)">${q}</button>${step('＋',1)}</span>`}</div></div>`
+}
+function editQty(id){
+ const item=cart.get(id),x=item?.x||prod(id)
+ if(!x||x.price===null)return toast('请核对商品和售价')
+ const dialog=$('qtyDialog'),input=$('qtyInput')
+ dialog.dataset.id=id
+ $('qtyPart').textContent=x.name
+ $('qtyError').textContent=''
+ input.value=item?.q??''
+ dialog.showModal()
+ input.focus()
+ input.select()
+}
+function applyQty(){
+ const dialog=$('qtyDialog'),id=dialog.dataset.id,value=$('qtyInput').value.trim()
+ if(!/^[0-9]{1,4}$/.test(value)){
+ $('qtyError').textContent='请输入 0 到 9999 的整数'
+ $('qtyInput').focus()
+ return
+ }
+ if(busy){$('qtyError').textContent='同步中，请稍后再试';return}
+ dialog.close()
+ stepCart(id,Number(value)-(cart.get(id)?.q||0))
 }
 function stepCart(id,n){
  if(busy)return toast('同步中，请稍后再试')
