@@ -1,4 +1,7 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="汽配工厂">
 <title>汽配工厂 · 经营工作台</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#152743;font:16px/1.55 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:16px 5%;background:white;border-bottom:1px solid #e4ebf3}header b{font-size:21px}i{font-style:normal;background:#185be7;color:white;border-radius:11px;padding:7px 10px}nav{margin:auto}main{max-width:1120px;margin:28px auto;padding:0 18px}.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;align-items:start}section,.card{background:white;border:1px solid #e0e7f1;border-radius:18px;padding:21px;margin-bottom:15px;box-shadow:0 4px 14px #17396305}h1{font-size:27px;margin:0 0 17px}h2{font-size:19px;margin:0 0 12px}button,input,select,textarea{font:inherit;border:1px solid #ccd8e8;background:white;color:inherit;border-radius:10px;padding:10px 13px;max-width:100%;min-width:0}button{cursor:pointer;font-weight:550}button:hover,.sel{background:#e9f1ff;color:#1055ce;border-color:#bcd4ff}nav button{border:none;padding:8px 12px}button:disabled{opacity:.45;cursor:default}.blue,.blue:hover{background:#165fe4;color:white;border-color:transparent}.wide,textarea{width:100%}textarea{resize:vertical;margin:14px 0;background:#f8faff}small,.sub{color:#586b84;font-size:14px}small{display:block}strong{font-size:22px}.space{flex:1}.line{padding:14px 0;border-top:1px solid #e8edf4;overflow-wrap:anywhere}.tag{padding:5px 9px;border-radius:8px;font-size:14px;background:#e5f5ef;color:#117451}.warn{background:#fff2d9;color:#8b5100}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stats button{text-align:left;padding:16px}.stats strong{display:block;font-size:27px;color:#155cdc}.click{cursor:pointer}.click:hover{background:#f6faff}.note{color:#486486;background:#edf4ff;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}#msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#132947;color:white;border-radius:12px;padding:12px 20px;z-index:4}#msg:empty{display:none}dialog{border:0;border-radius:16px;width:min(94%,540px);color:inherit}dialog::backdrop{background:#15274455}#online{color:#117451}footer{text-align:center;padding:18px;color:#657994;font-size:13px}.choose{display:block;width:100%;text-align:left;margin:6px 0}.qty{width:86px}img{max-height:120px;max-width:100%}
@@ -98,6 +101,38 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
  .part{padding:12px 9px}.part .row,#basket{gap:6px}
  #basket button{padding:10px 7px}#basket strong{font-size:15px}
  #groups,#parts{height:44dvh}
+}
+/* 连点不触发双击缩放，仍允许滚动和双指缩放 */
+html,body,button,a,label,.click,nav,main,dialog,#parts,#groups,.part,input,select,textarea{touch-action:manipulation}
+button{-webkit-user-select:none;user-select:none}
+@media screen and (max-width:900px){
+ input,select,textarea{font-size:16px}
+ .part button{width:44px;height:44px;flex-shrink:0}
+ .part .row{gap:5px}
+ .part .row>b{min-width:19px;text-align:center}
+ .part button:active{transform:scale(.94)}
+}
+@media screen and (max-width:900px) and (min-height:500px){
+ html:has(#shop:not([hidden])){overflow:hidden}
+ body:has(#shop:not([hidden])){
+  display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;
+  padding-bottom:calc(70px + env(safe-area-inset-bottom))
+ }
+ body:has(#shop:not([hidden])) header{padding:5px 12px}
+ body:has(#shop:not([hidden])) footer,#app:has(#shop:not([hidden]))>.row:first-child{display:none}
+ #app:has(#shop:not([hidden])),#shop:not([hidden]){
+  display:flex;flex-direction:column;flex:1;min-height:0;width:100%;margin:0
+ }
+ #app:has(#shop:not([hidden])){padding:6px 8px}
+ .shopTabs{margin-bottom:6px;gap:6px}
+ .shopTabs button{padding:8px}
+ #shop{padding:8px}
+ .shopTools{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px}
+ .shopTools>*{padding:9px 6px}
+ #shelf{flex:1;min-height:0;margin:8px 0;grid-template-rows:minmax(0,1fr)}
+ #groups,#parts{height:auto;min-height:0;overscroll-behavior-y:contain}
+ #basket{min-height:46px}
+ #shop>small{font-size:11px;line-height:1.3}
 }
 </style>
 <header><b>汽配工厂　<span class="badge">V0.3 试用</span></b><nav id="nav"></nav><small id="online">连接中</small><select id="role" aria-label="操作人"><option>妈妈</option><option>爸爸</option></select></header>
