@@ -74,6 +74,32 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
 .paperEnd{break-before:avoid;font-size:13pt;border-top:2pt solid;padding-top:3mm}
 }
 </style>
+<style>
+#app [hidden]{display:none!important}
+.shopTabs{margin-bottom:16px}.shopTabs button{flex:1;font-size:16px}
+#shop{padding:16px}
+.shopTools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.shopTools>*{min-width:0;width:100%}
+#shelf{display:grid;grid-template-columns:130px minmax(0,1fr);margin:16px 0;border:1px solid #e1e8f3;border-radius:14px;overflow:hidden}
+#groups,#parts{overflow:auto;height:clamp(280px,49dvh,610px)}
+#groups{background:#f3f6fb}
+#groups button{width:100%;border:0;background:transparent;color:#51657f;border-radius:0;padding:16px 5px}
+#groups .active{background:white;color:#145ade;box-shadow:inset 4px 0 #2367e8}
+#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));align-content:start}
+.part{padding:16px;border:1px solid #eff3f9;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px}
+.part .row{margin-top:auto}
+.part strong{color:#c14d19}
+.part button{padding:0;width:38px;height:38px;border-radius:50%;font-size:21px}
+#basket{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#basket button:disabled{opacity:.55;cursor:default}
+@media(max-width:620px){
+ #shop{padding:10px}.shopTools{grid-template-columns:1fr}
+ #shelf{grid-template-columns:80px minmax(0,1fr);margin:10px 0}
+ .part{padding:12px 9px}.part .row,#basket{gap:6px}
+ #basket button{padding:10px 7px}#basket strong{font-size:15px}
+ #groups,#parts{height:44dvh}
+}
+</style>
 <header><b>汽配工厂　<span class="badge">V0.3 试用</span></b><nav id="nav"></nav><small id="online">连接中</small><select id="role" aria-label="操作人"><option>妈妈</option><option>爸爸</option></select></header>
 <main id="app"><section><h2>已连到 Mac</h2>正在加载配件台。如果一直停在这里，请用 Safari 打开并检查是否允许 JavaScript。</section></main><footer>局域网体验版 · 本地账套 · AI 未接入 · 与智慧记独立</footer><dialog id="box"></dialog><div id="msg" role="status"></div>
 <style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;border-top:1px solid #dae3f1;padding:14px 0;overflow-wrap:anywhere}label{display:block;margin:8px 0}dialog{max-height:90vh}#msg{max-width:90vw}nav button{padding:9px 12px}#items{overflow-wrap:anywhere}</style><script src="/xlsx.js"></script>
@@ -100,7 +126,7 @@ async function api(op='',fields={}){
  let changed=!d||sig(d)!==sig(n)
  d=n
  if(!op&&changed&&!box.open){
- if(current&&!ord()){current=0;page='总览';render()}else if(page==='资料')return true;else if(page==='开单'&&$('queue')){$('queue').innerHTML=list(page==='总览'?4:5);$('stats').innerHTML=stats()}
+ if(current&&!ord()){current=0;page='总览';render()}else if(page==='资料')return true;else if(page==='开单'&&$('queue')){$('queue').innerHTML=list(page==='总览'?4:5);$('stats').innerHTML=stats();if(manual){$('shopClient').innerHTML=options(cartClient);drawShop()}}
  else if(current||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()
  }
  return true
@@ -114,7 +140,9 @@ async function go(p,f=-1){
  if(mine())await api('release')
  current=0;page=p;filter=f;query='';render();scrollTo(0,0)
 }
-role.onchange=()=>go('总览')
+role.onchange=()=>{
+ if(cart.size&&!confirm('切换操作人会清空未保存的选货，继续吗？')){role.selectedIndex=1-role.selectedIndex;return}
+ cart.clear();cartClient='';group=-1;go('总览')}
 function stats(){return ['待确认','待打印','已打印'].map((t,i)=>btn(t+'<strong>'+d.o.filter(o=>o.status===i).length+'</strong>',"go('订单',"+i+")")).join('')}
 function list(limit=Infinity){
  return d.o.filter(o=>(filter<0||o.status===filter)&&(client(o.client)+o.raw+o.id).includes(query)).slice(0,limit).map(o=>'<div class="row line click" onclick="openOrder('+o.id+')"><div class="space"><b>'+esc(client(o.client))+'</b><small>#'+o.id+' · '+o.lines.length+' 项 · '+new Date(o.issued||o.time).toLocaleDateString()+'</small><small>'+esc(d.locks[o.id]?.role?d.locks[o.id].role+' 正在编辑':o.role||'历史样单')+'</small></div>'+btn(['待确认','待打印','已打印'][o.status]+' ›','',o.status?'tag':'tag warn')+'</div>').join('')||'<p>暂无订单</p>'
@@ -122,7 +150,7 @@ function list(limit=Infinity){
 const sample='新凯美瑞水箱架两个，老卡罗拉机盖一个'
 const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M4 6v15h15V11 M9 15l1-4L19 2l3 3-9 9z','M5 3h14v18H5z M9 8h6M9 12h6M9 16h4','M3 6h18v14H3z M3 10h18M15 14h3M6 6l10-3v3','M3 6h18M3 12h9M3 18h9M15 16l2 2 5-6','M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10','M7 7a5 5 0 1 0 10 0 5 5 0 1 0-10 0M3 22v-3q9-9 18 0v3','M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v6l4 2','M3 21V9l6 4V9l6 4 1-10h4l1 18z M7 17h1m3 0h1m3 0h1','M3 12h18M12 3v18','M4 4l16 16M20 8v12H8','M20 20L4 4M4 16V4h12']
 const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>'
-const names=['总览','开单','订单','往来','对账','商品','客户','记忆','供应商','资料'],labels=['经营总览','微信开单','销售订单','往来账本','年度对账','商品档案','客户档案','纠错记忆','供应商档案','资料与备份']
+const names=['总览','开单','订单','往来','对账','商品','客户','记忆','供应商','资料'],labels=['经营总览','开单工作台','销售订单','往来账本','年度对账','商品档案','客户档案','纠错记忆','供应商档案','资料与备份']
 function navItem(i,short=false){return btn(icon(i)+(short?names[i]:labels[i]),"closeBox();go('"+names[i]+"')",(page===names[i]?'sel ':'')+(!short?'extra':'mobile'))}
 function navigation(){
  $('nav').innerHTML='<div class="brand">'+icon(8)+'汽配工厂</div>'+names.map((n,i)=>({0:'<small>工作台</small>',3:'<small>财务往来</small>',5:'<small>基础资料</small>'}[i]||'')+navItem(i)).join('')+[0,1,2,4].map(i=>navItem(i,true)).join('')+btn(icon(0)+'更多','more()','mobile')
@@ -173,7 +201,7 @@ function bookList(a,compare){
 }
 function overview(){
  const a=parties().map(book),bad=a.filter(x=>x.bad)
- app.innerHTML=pageHeading('经营总览','试用账套 · 截至所选年末，含期初和预付款',years()+btn('＋ 微信开单',"go('开单')",'blue'))+
+ app.innerHTML=pageHeading('经营总览','试用账套 · 截至所选年末，含期初和预付款',years()+btn('＋ 新建订单',"go('开单')",'blue'))+
  '<div class="tiles">'+['客户应收净额','供应商应付净额','对账待核'].map((t,i)=>btn('<div class="row"><span class="space">'+t+'</span>'+icon([10,11,4][i])+'</div><strong>'+(i===2?bad.length+' 家':num(a.filter(x=>x.side===i).reduce((n,x)=>n+x.a.balance,0)))+'</strong><small>'+['查看客户账本','查看供应商账本','仅统计已导入对方账单 ›'][i]+'</small>',i===2?'ledger(-1,true,true)':'ledger('+i+')','tile')).join('')+'</div>'+
  '<div class="dash"><div><section>'+head('常用操作')+'<div class="row">'+btn('导入资料',"go('资料')",'sel')+btn('记一笔','entry()')+btn('新增客户',"editItem('c')")+btn('新增供应商',"editItem('s')")+'</div><p class="sub">先导入商品和往来单位，再分别录入我方流水和对方账单。</p></section><section>'+head('待核对往来',btn('年度对账 ›','ledger(-1,true)','link'))+(bad.length?bad.slice(0,8).map(x=>btn(esc(x.name)+' · '+x.bad+' 项待核',"viewDiff('"+x.id+"')",'choose')).join(''):'<small>暂无待核差异。未导入对方账单的单位不参与核对。</small>')+'</section></div><section>'+head('销售与打印',btn('全部订单 ›',"go('订单')",'link'))+'<div id="stats" class="stats">'+stats()+'</div><div id="queue">'+list(4)+'</div></section></div>'
 }
@@ -360,6 +388,76 @@ async function commitBatch(){
  if(!pending||!confirm('请核对账单方向、日期和金额。确定写入试用账套？'))return
  if(await api('batch',pending)){pending=null;table=[];workbook=null;files();toast('已导入。可在本机备份中回到导入前。')}
 }
+let manual=true,group=-1,cartClient=''
+const cart=new Map()
+function shopMode(on){
+ manual=on
+ $('shop').hidden=!on
+ $('wechat').hidden=on
+ $('stats').hidden=on
+ $('manualTab').className=on?'blue':''
+ $('wxTab').className=on?'':'blue'
+ if(on)drawShop()
+}
+function shopPanel(){
+ return `<div class="row shopTabs"><button id="manualTab" onclick="shopMode(true)">手动选货</button><button id="wxTab" onclick="shopMode(false)">微信开单</button></div>
+ <section id="shop"><div class="shopTools"><select aria-label="选货客户" onchange="cartClient=this.value" id="shopClient">${options(cartClient)}</select>
+ <input id="partQuery" type="search" placeholder="搜配件名称、零件号、别名" oninput="group=-1;drawShop(true)"></div>
+ <div id="shelf"><div id="groups"></div><div id="parts"></div></div>
+ <div id="basket" aria-live="polite"></div><small>刷新会清空选货，生成草稿后保存，确认整单才记账。</small></section>`
+}
+function drawShop(reset=false){
+ const term=$('partQuery').value.trim().toLowerCase()
+ const items=d.p.filter(x=>[x.name,x.code,x.alias,x.cat].some(v=>v?.toLowerCase().includes(term)))
+ const groups=new Map([[-1,items]])
+ for(const x of items){
+ const k=binFor(x,defaults)
+ if(!groups.has(k))groups.set(k,[])
+ groups.get(k).push(x)
+ }
+ if(!groups.has(group))group=-1
+ $('groups').innerHTML=[...groups.keys()].sort((a,b)=>a-b).map(k=>btn((k<0?'全部':esc(defaults[k][0]))+'<small>'+groups.get(k).length+'</small>','group='+k+';drawShop(true)',group===k?'active':'')).join('')
+ $('parts').innerHTML=groups.get(group).map(x=>partCard(x,cart.get(x.id)?.q||0)).join('')|| (d.p.length?'<p>没有匹配的配件</p>':btn('先添加商品',"go('商品')"))
+ if(reset)$('parts').scrollTop=0
+ let count=0,cents=0
+ for(const {x,q} of cart.values()){count+=q;cents+=Math.round(x.price*100)*q}
+ $('basket').innerHTML=`<button class="sel" onclick="showCart()" ${count?'':'disabled'}>已选 ${count} ▴</button><strong class="space">${money(cents/100)}</strong><button class="blue" onclick="draftCart()" ${count?'':'disabled'}>生成草稿 →</button>`
+}
+function partCard(x,q){
+ const step=(symbol,n)=>`<button class="${n>0?'blue':'sel'}" data-id="${esc(x.id)}" aria-label="${n>0?'增加':'减少'}${esc(x.name)}" onclick="stepCart(this.dataset.id,${n})">${symbol}</button>`
+ return `<div class="part"><b>${esc(x.name)}</b><small>${esc([x.code,x.cat].filter(Boolean).join(' · '))}</small><div class="row"><strong class="space">${money(x.price)}</strong>${x.price===null?'<small>请在商品档案补价</small>':(q?step('−',-1)+'<b>'+q+'</b>':'')+step('＋',1)}</div></div>`
+}
+function stepCart(id,n){
+ if(busy)return toast('同步中，请稍后再试')
+ const item=cart.get(id),x=item?.x||prod(id),q=(item?.q||0)+n
+ if(!x||x.price===null||q<0||q>9999)return toast('请核对商品和数量')
+ if(q)cart.set(id,{x,q})
+ else cart.delete(id)
+ drawShop()
+ if(box.open){if(cart.size)showCart();else closeBox()}
+}
+function showCart(){
+ modal(head('已选配件',btn('清空','clearCart()'))+[...cart.values()].map(({x,q})=>partCard(x,q)).join(''))
+}
+function clearCart(){
+ if(!busy&&confirm('清空已选配件？')){cart.clear();closeBox();drawShop()}
+}
+async function draftCart(){
+ if(!cart.size||busy)return
+ if(cart.size>1000)return toast('每单最多 1000 种配件')
+ if(!await api()||!$('shop')||!manual||!cart.size)return
+ if(cartClient&&!d.c.some(c=>c.id===cartClient))return toast('请重新选择客户')
+ const lines=[]
+ for(const {x,q} of cart.values()){
+ const now=prod(x.id)
+ if(!now||now.name!==x.name||now.price!==x.price)return toast('商品有变化，请从已选中移除后重新选择：'+x.name)
+ const l={word:x.name,q};selectPart(l,now);lines.push(l)
+ }
+ const raw=('手动选货 · '+lines.map(l=>l.name+' × '+l.q).join('，')).slice(0,3000)
+ if(await api('new',{raw,client:cartClient,lines})){
+ cart.clear();cartClient='';group=-1;current=d.result;last=Date.now();render();scrollTo(0,0)
+ }
+}
 function render(){
  navigation()
  role.disabled=!!current
@@ -368,7 +466,8 @@ function render(){
  if(page==='总览')return overview()
  if(['往来','对账'].includes(page))return finance(page==='对账')
  if(page==='开单'){
- app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div><div class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+btn('识别并生成草稿 →','createOrder()','blue wide')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+btn('识别并生成草稿 →','createOrder()','blue wide')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ shopMode(manual)
  if(mode){$('nick').oninput=recommend;recommend()}
  }else if(page==='订单'){
  app.innerHTML='<h1>订单中心</h1><section><div class="row">'+['全部','待确认','待打印','已打印'].map((t,i)=>btn(t,"go('订单',"+(i-1)+")",filter===i-1?'sel':'')).join('')+'</div><p><input class="wide" placeholder="搜索客户、订单号、原话" oninput="query=this.value;$(\'orders\').innerHTML=list()"></p><div id="orders">'+list()+'</div></section>'
@@ -424,11 +523,11 @@ const defaults=[
  ['其他配件',/.*/]
 ]
 let bins=defaults
-function binFor(x){
- if(x.cat){const j=bins.findIndex(a=>a[0]===x.cat);if(j>=0)return j}
+function binFor(x,categories=bins){
+ if(x.cat){const j=categories.findIndex(a=>a[0]===x.cat);if(j>=0)return j}
  const title=x.name||x.word||''
  if(/灯/.test(title)&&!/灯孔|灯位|带灯|无灯/.test(title))return 1
- return bins.findIndex(([,test])=>test.test(title))
+ return categories.findIndex(([,test])=>test.test(title))
 }
 let byBin=true
 function switchSort(){byBin=!byBin;detail()}
