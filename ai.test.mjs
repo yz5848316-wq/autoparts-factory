@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+process.env.LOCAL_AI='1'
+const {suggest,review}=await import('./ai.mjs')
+const products=[{id:'sample-a',name:'模拟上盖',price:17,alias:'内部别名'},{id:'sample-b',name:'模拟支架-L/R',price:22}]
+const row={source:'架子',id:2,side:'左',unit:'只',q:7}
+test('仅向本机发送目录名称和临时编号，复核时补全名称，冲突保留首次并提示',async t=>{
+ let calls=0
+ t.mock.method(globalThis,'fetch',async(url,{body,redirect})=>{
+ assert.equal(url,'http://127.0.0.1:11434/api/chat')
+ assert.equal(redirect,'error')
+ assert.doesNotMatch(body,/sample-|内部别名|price/)
+ const {messages,model}=JSON.parse(body)
+ assert.equal(model,'qwen3.5:9b')
+ assert.match(messages[0].content,/2 模拟支架-L\/R/)
+ if(calls++)assert.match(messages[1].content,/模拟上盖/)
+ return Response.json({done_reason:'stop',message:{content:JSON.stringify({items:[calls===1?{...row,id:1}:row]})}})
+ })
+ const out=await suggest('左边架子七只',products)
+ assert.equal(calls,2)
+ assert.equal(out.items[0].product,'sample-a')
+ assert.equal(out.disputed,true)
+ assert.equal(out.items[0].conflict,true)
+ assert.equal(out.items[0].alternative,'sample-b')
+ assert.match(out.notes[0],/模拟支架/)
+})
+test('目录外编号和数量不明不预选，异常结构拒绝',()=>{
+ for(const patch of [{id:0},{id:4},{q:0}]){
+ assert.equal(review([{...row,...patch}],products).items[0].product,null)
+ }
+ for(const patch of [{q:-1},{q:10000},{side:'上'},{id:'2'}])assert.throws(()=>review([{...row,...patch}],products))
+})
+test('非左右件被重复拆分时显示复核结果并要求人工确认',async t=>{
+ let i=0
+ const plain={...row,id:1,side:''}
+ t.mock.method(globalThis,'fetch',async()=>Response.json({done_reason:'stop',message:{content:JSON.stringify({items:i++?[plain]:['左','右'].map(side=>({...plain,side}))})}}))
+ const out=await suggest('上盖七只',products)
+ assert.equal(out.items.length,1)
+ assert.equal(out.items[0].q,7)
+ assert.equal(out.disputed,true)
+})
+test('第二次调用失败不会静默通过',async t=>{
+ let i=0
+ t.mock.method(globalThis,'fetch',async()=>{
+ if(i++)throw Error()
+ return Response.json({done_reason:'stop',message:{content:JSON.stringify({items:[row]})}})
+ })
+ const out=await suggest('左架子七只',products)
+ assert.equal(out.disputed,true)
+ assert.match(out.notes[0],/未完成/)
+})
+test('异常重复空行拒绝展示',()=>{
+ assert.throws(()=>review(Array(8).fill({...row,id:0,q:0}),products))
+})

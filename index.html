@@ -668,29 +668,35 @@ async function previewAI(button){
  if(!raw||raw.length>1000)return toast('请输入 1–1000 字的订单')
  if(!d.p.length)return toast('请先添加商品')
  button.disabled=true
- panel.textContent='本机识别中，请稍候…'
+ panel.textContent='本机 9B 正在对照商品库并复核，请稍候…'
  source.oninput=showExactPart
  panel.dataset.stale=''
  try{
  const precise=bumperOrder(raw)
  let result=precise?{items:[precise]}:catalogBlock(raw)
  if(!result){
- const res=await fetch('/ai',{method:'POST',headers:{'x-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:raw}),signal:AbortSignal.timeout(65000)})
+ const res=await fetch('/ai',{method:'POST',headers:{'x-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:raw}),signal:AbortSignal.timeout(90000)})
  result=await res.json()
- if(/改成|改为|改到|不要了|取消|不用了/.test(raw))result.notes=['改量或取消项未能逐条验证，请对照原文核实，移除作废行']
+ if(!result.catalogAI&&/改成|改为|改到|不要了|取消|不用了/.test(raw))result.notes=['改量或取消项未能逐条验证，请对照原文核实，移除作废行']
  }
  const {items,error}=result
  if(!panel.isConnected||panel.dataset.stale)return
  if(error||!items?.length){panel.textContent=error||result.notes?.join(' · ')||'未识别到有效配件，请修改原文或使用规则识别';return}
  const form=document.createElement('form')
- form.innerHTML='<p class="note">本地识别预览 · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+items.map(precise=>{
+ form.innerHTML='<p class="note">'+(result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已逐项核对两次识别的差异</label></p>':'')+items.map(precise=>{
  const {word,side,q,unit}=precise
- const candidates=precise?.candidates??aiCandidates(word,side)
- const hint=precise?.auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
+ const suggested=prod(precise.product)
+ const auto=result.catalogAI?!precise.conflict&&!!suggested&&suggested.price!==null&&(!side||sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R')):precise.auto
+ let candidates=precise.candidates??aiCandidates(word,side)
+ if(result.catalogAI){
+ const list=[suggested,prod(precise.alternative),...candidates.map(c=>c.x),...d.p].filter(Boolean)
+ candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
+ }
+ const hint=precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
- return `<div class="line"><b>${esc(word)}</b><small>${hint} · ${unit?'核对单位':'请核对缺失单位'}</small>
- <select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${precise?.auto?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
+ return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
+ <select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&(!result.catalogAI||x.id===suggested.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
  <div class="row"><select aria-label="方向">${['','左','右'].map(v=>`<option value="${v}" ${side===v?'selected':''}>${v||'方向未指定'}</option>`).join('')}</select>
  <input aria-label="数量" type="number" inputmode="numeric" min="1" max="9999" required placeholder="数量" style="width:90px" value="${q||''}">
  <input aria-label="单位" maxlength="8" style="width:74px" placeholder="单位" value="${esc(unit)}">

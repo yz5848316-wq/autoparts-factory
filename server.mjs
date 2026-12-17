@@ -93,7 +93,10 @@ const server=createServer(async(req,res)=>{
  check(req.method==='POST'&&enabled,'本机未开启 AI')
  let body='';req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;check(body.length<=8000,'请缩短订单')}
- return send(await suggest(JSON.parse(body).input))
+ const snapshot=data.p
+ const result=await suggest(JSON.parse(body).input,snapshot)
+ check(JSON.stringify(snapshot)===JSON.stringify(data.p),'商品档案已变化，请重新识别')
+ return send({...result,catalogAI:true})
  }
  if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(readFileSync('index.html'))}
  check(req.url==='/api'&&req.headers['x-key']===key,'连接码已失效，请从 Mac 重新打开链接')
