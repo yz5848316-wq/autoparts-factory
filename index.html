@@ -539,7 +539,7 @@ function render(){
  if(page==='总览')return overview()
  if(['往来','对账'].includes(page))return finance(page==='对账')
  if(page==='开单'){
- app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
  shopMode(manual)
  if(mode){$('nick').oninput=recommend;recommend()}
  }else if(page==='订单'){
@@ -576,7 +576,7 @@ function aiCandidates(word,side){
 // Read the original short order before a model can drop a variant or misread the year.
 function bumperOrder(raw){
  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[ \t]/g,'').replace(/保险杠/g,'杠')
- const m=norm(raw).match(/^(?:20)?(\d{2})款?([\u4e00-\u9fff]+[a-z]+\d+[a-z]*)(前杠|后杠)(?:\(?(\d+孔)\)?)?-?([上下])?体?(\d{1,4})(件|个|只|套)$/)
+ const m=norm(raw).replace(/[。！!，,]+$/,'').match(/^(?:20)?(\d{2})款?([\u4e00-\u9fff]+[a-z]+\d+[a-z]*)(前杠|后杠)(?:\(?(\d+孔)\)?)?-?([上下])?体?(\d{1,4})(件|个|只|套)$/)
  if(!m||!Number(m[6]))return null
  const [,year,model,part,holes,level,count,unit]=m
  const prefix=year+model+part
@@ -594,13 +594,23 @@ function bumperOrder(raw){
  const auto=!!(only&&level&&only.x.price!=null&&/^(?:\((?:\d+孔|高光黑)\))*-?[上下]体$/.test(only.spec))
  return {word:part+(holes||'')+(level?level+'体':''),side:'',unit,q:Number(count),candidates,auto}
 }
+function showExactPart(){
+ const panel=$('aiPanel')
+ if(panel){panel.replaceChildren();panel.dataset.stale='1'}
+ const item=bumperOrder($('raw').value.trim())
+ const target=$('exactPart')
+ target.textContent=!item?'':item.auto?
+ '已匹配 · '+item.candidates[0].x.name+' × '+item.q+item.unit:
+ item.candidates.length?'请核对规格和售价，未自动选中':'没有符合该车型和规格的配件'
+ target.className=item?'note':''
+}
 async function previewAI(button){
  const source=$('raw'),raw=source.value.trim(),panel=$('aiPanel')
  if(!raw||raw.length>1000)return toast('请输入 1–1000 字的订单')
  if(!d.p.length)return toast('请先添加商品')
  button.disabled=true
  panel.textContent='本机识别中，请稍候…'
- source.oninput=()=>{panel.replaceChildren();panel.dataset.stale='1'}
+ source.oninput=showExactPart
  panel.dataset.stale=''
  try{
  const precise=bumperOrder(raw)
@@ -655,6 +665,12 @@ async function createOrder(){
  if(!d.p.length)return toast('请先导入商品或新建商品档案')
  if(!raw)return toast('先输入订单或填入示例')
  const lines=raw.split(/[，,、。；;\n]+/).filter(x=>x.trim()).map(s=>{
+ const item=bumperOrder(s.trim())
+ if(item){
+ const l={word:s.trim(),q:item.q,side:'',unit:item.unit,ai:true}
+ if(item.auto)selectPart(l,item.candidates[0].x)
+ return l
+ }
  const m=s.trim().match(/(\d+|[一二两三四五六七八九十])\s*(个|件|对|只|套|台|支|张|根|条|片|盏|块)?$/)
  const word=(m?s.trim().slice(0,m.index):s).trim(),q=m?Number(m[1])||Math.max(1,'一二三四五六七八九十'.indexOf(m[1])+1):1
  const l={word,q:m?.[1]==='两'?2:q},matches=rank(word,client).filter(x=>x.match)
@@ -672,8 +688,8 @@ async function openOrder(id){
 }
 function total(o){return money(o.lines.reduce((s,l)=>s+(l.price||0)*Math.round(l.q)*100,0)/100)}
 function pickExample(){
- $('raw').oninput?.()
  $('raw').value='老凯美瑞后杠两个，老卡罗拉大灯一个，老雅阁前杠一个，老轩逸大灯两个'
+ $('raw').oninput?.()
 }
 const defaults=[
  ['保险杠',/保险[杠杆]|前杠|后杠|前后杠|防撞杠|包围|^杠$/],
