@@ -32,4 +32,4 @@
 
 ## 新对话交接提示词
 
-> 请继续汽配工厂经营管理网站项目。本地 Git 仓库和当前应用是 outputs/工厂试用版，如果已经在该目录，直接从 AGENTS.md 读起。先读 PROJECT.md、TODO.md 和 CHANGELOG.md，再按任务查阅 BUSINESS.md、ARCHITECTURE.md、DEPLOYMENT.md、ROADMAP.md。用实际代码核对状态。当前以 Mac 本地试用为主，优先验证商品表、双方账单与分类打印，AI 保持禁用。不要动旧版和真实账套，不要自动部署或迁移。用独立测试库验证，收尾按 AGENTS.md 更新文档。若我只提供这段交接提示，请先简述进度并等待具体任务。
+> 请继续汽配工厂经营管理网站项目。本地 Git 仓库和当前应用是 outputs/工厂试用版，如果已经在该目录，直接从 AGENTS.md 读起。先读 PROJECT.md、TODO.md 和 CHANGELOG.md，再按任务查阅 BUSINESS.md、ARCHITECTURE.md、DEPLOYMENT.md、ROADMAP.md。用实际代码核对状态。当前以 Mac 本地试用为主，优先验证商品表、双方账单与分类打印，AI 保持禁用。不要动旧版和真实账套，不要自动部署或迁移。用独立测试库验证，每次开发收尾按 AGENTS.md 更新相关文档，自动提交本次改动并同步到 GitHub 私有仓库，核对远端提交编号。若我只提供这段交接提示，请先简述进度并等待具体任务。
