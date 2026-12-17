@@ -7,7 +7,7 @@
 | [index.html](index.html) | 原生 HTML、CSS、JavaScript，单页导航、手机布局、表格读取、规则匹配、账本汇总、打印模板 |
 | [server.mjs](server.mjs) | Node HTTP 单进程，启动、鉴权、状态同步、订单锁、快照、持久化 |
 | [ledger.mjs](ledger.mjs) | blank、catalog、post、batch，业务校验和写入 |
-| [ai.mjs](ai.mjs) | 关闭的模型适配器 |
+| [ai.mjs](ai.mjs) | 可选本地订单文字适配器 |
 | [xlsx.full.min.js](xlsx.full.min.js) | 本地浏览器表格组件，来自 @e965/xlsx，见 [许可证](XLSX-LICENSE.txt) |
 | [启动.command](启动.command) / [本机私密试用.command](本机私密试用.command) | macOS 下局域网与回环启动 |
 
@@ -43,11 +43,11 @@ SQLite 文件默认位于程序目录，文件名为 `试用.sqlite`。以下由
 - new 创建草稿并取锁，lock / ask / release 分别处理编辑、申请、释放。租期约 45 秒，前端近期活跃时续租。save / confirm 校验锁和版本，print 校验订单版本及状态。订单状态 0 草稿、1 已确认待打印、2 已标记打印。浏览器调用系统打印与更新状态分离。
 - index.html 的 loadTable、mapping、prepare、commitBatch 负责读取及预览，服务端 batch 再校验。book 做双方流水核对，exportBook 导出。rank 排候选，binFor 分组，sheet / landscapeSheet 排版。
 
-## AI 预留设计
+## 本地 AI 试用
 
-当前 /ai 检查连接码，以 x-task 选择 order、classification、reconcile、preferences；传给 suggest 的 input、context 均为空，返回禁用状态、空建议和说明。没有输入上传、模型路由、费用或真实理解能力。
+LOCAL_AI=1 开启，/api 返回 aiEnabled。/ai 沿用连接码，GET 查询 enabled，POST 仅接收 input（1–1000 字）。每实例一次一单，服务端固定请求本机回环端口 11434 的 Ollama qwen3.5:9b，60 秒超时，无云端回退。模型仅收到提示和输入文字。返回 items 行含 word、side、unit、q。指定左右各件且仅一种单位时尝试补全。浏览器按名称、编码、别名和方向排列最多 12 个候选，用户逐行选择，档案提供价格。预览不落库。
 
-未来拟由服务端适配模型，接收经授权且最小化的文本或截图，检索相关商品候选；返回 sourceIndex、候选 ID、置信度与警告，前端逐行核准。单价、合计、余额、打印和入账仍由业务代码控制。自然语言偏好先转换成允许的规则，展示影响范围并支持撤销。不得直接执行生成代码、改账或上传整库。以脱敏样本验证歧义、成本、超时、失败回退后再决定服务商。凭据仅放服务端安全配置中。
+订单 JSON 行新增可选 ai、side、unit，打印显示方向和单位。无数据库结构及余额算法变化。截图、自动执行和模型财务写入均未开放。
 
 ## 扩展限制
 

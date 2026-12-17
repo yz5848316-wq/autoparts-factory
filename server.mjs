@@ -1,5 +1,5 @@
 import {blank,post,batch,catalog} from './ledger.mjs'
-import {suggest} from './ai.mjs'
+import {suggest,enabled} from './ai.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -37,6 +37,7 @@ function apply(d,b){
  check(Array.isArray(b.lines)&&b.lines.length>0&&b.lines.length<=1000,'订单行数无效')
  for(const line of b.lines){
  check(typeof line.word==='string'&&Number.isInteger(line.q)&&line.q>0&&line.q<=9999,'请核对品名及数量')
+ if(line.ai)check(['','左','右'].includes(line.side)&&typeof line.unit==='string'&&line.unit.length<=8,'请核对方向与单位')
  if(line.p)check(typeof line.name==='string'&&Number.isFinite(line.price),'商品价格缺失')
  }
  }
@@ -65,7 +66,7 @@ function apply(d,b){
  check(x.price!==null,'请先补全商品售价')
  line.cat=x.cat
  check(x.price===line.price&&x.name===line.name,'商品已更新，请重新选择')
- if(line.word&&line.word!==x.name){
+ if(!line.ai&&line.word&&line.word!==x.name){
  d.mem=d.mem.filter(m=>m.c!==o.client||m.word!==line.word)
  d.mem.unshift({c:o.client,word:line.word,p:x.id})
  }}
@@ -88,8 +89,11 @@ const server=createServer(async(req,res)=>{
  const local=req.socket.remoteAddress==='127.0.0.1'
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
  if(req.url==='/ai'&&req.headers['x-key']===key){
- const task=req.headers['x-task']||'order'
- return send(await suggest({task,input:null,context:null}))
+ if(req.method==='GET')return send({enabled})
+ check(req.method==='POST'&&enabled,'本机未开启 AI')
+ let body='';req.setEncoding('utf8')
+ for await(const chunk of req){body+=chunk;check(body.length<=8000,'请缩短订单')}
+ return send(await suggest(JSON.parse(body).input))
  }
  if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(readFileSync('index.html'))}
  check(req.url==='/api'&&req.headers['x-key']===key,'连接码已失效，请从 Mac 重新打开链接')
@@ -115,7 +119,7 @@ const server=createServer(async(req,res)=>{
  data=d;seen.add(b.token)
  }}
  if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true})
- send({...data,locks,result,stamp,local,snapshots:local?snapshots():[]})
+ send({...data,aiEnabled:enabled,locks,result,stamp,local,snapshots:local?snapshots():[]})
  }catch(e){send({error:e.message})}
 })
 server.on('error',e=>{console.error('启动失败',e.message);process.exit(1)})
