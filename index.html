@@ -615,6 +615,54 @@ function syncPreviewSide(row){
  side.hidden=!visible
  side.disabled=!visible
 }
+// A standalone model heading scopes the following lines. Never drop unknown clauses.
+function catalogBlock(raw){
+ const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[ \t()\-]/g,'').replace(/保险杠/g,'杠').replace(/^(?:20)?(\d{2})款?/,'$1')
+ const chunks=raw.split(/[，,、。；;\n]+/).map(s=>s.trim()).filter(Boolean)
+ const model=norm(chunks.shift()||'')
+ if(!chunks.length||!/^\d{2}[\u4e00-\u9fff]+[a-z]+\d+[a-z]*$/.test(model))return null
+ const catalog=d.p.map(x=>({x,name:norm(x.name)})).filter(a=>a.name.startsWith(model))
+ const items=[],notes=[]
+ let last=''
+ for(const text of chunks){
+ if(/^(对了|还有|另外)$/.test(text))continue
+ const cancel=text.match(/^(.+?)(?:先)?(?:不要了|取消了?|不用了)$/)
+ const order=text.match(/^(.+?)(改成|改为|改到)?(\d{1,4})(件|个|套|只|块|根|片|对)$/)
+ if(!cancel&&(!order||!Number(order[3])))return null
+ let word=norm((cancel||order)[1])
+ const pair=/左右各$/.test(word)
+ word=word.replace(/左右各$/,'')
+ if(/^[上下]体?$/.test(word)&&last)word=last+word
+ word=word.replace(/^([前后]杠[上下])$/,'$1体')
+ last=word.match(/^([前后]杠)[上下]体$/)?.[1]||''
+ if(cancel||order[2]){
+ const matched=items.filter(i=>i.word===word)
+ if(!matched.length||new Set(matched.map(i=>i.side)).size!==matched.length)return null
+ if(cancel){
+ for(const i of matched)items.splice(items.indexOf(i),1)
+ notes.push('已取消 '+word)
+ }else{
+ if(matched.length>1&&!pair)return null
+ for(const i of matched){i.q=Number(order[3]);i.unit=order[4]}
+ notes.push(word+' 已改为 '+order[3]+order[4])
+ }
+ continue
+ }
+ const candidates=catalog.filter(({name})=>{
+ const part=name.slice(model.length).replace(/1套\d+只$/,'').replace(/l\/r$/,'')
+ if(part===word)return true
+ if(/^[前后]杠[上下]体$/.test(word))return part.replace(/高光黑|\d+孔/g,'')===word
+ return /^[前后]杠$/.test(word)&&part.replace(/高光黑|\d+孔|[上下]体/g,'')===word
+ })
+ if(!candidates.length)return null
+ const x=candidates.length===1?candidates[0].x:null
+ const auto=!!(x&&x.price!=null&&pair===sharedSides(x.name)&&!/^[前后]杠$/.test(word))
+ for(const side of pair?['左','右']:['']){
+ items.push({word,side,unit:order[4],q:Number(order[3]),candidates,auto})
+ }
+ }
+ return {items,notes}
+}
 async function previewAI(button){
  const source=$('raw'),raw=source.value.trim(),panel=$('aiPanel')
  if(!raw||raw.length>1000)return toast('请输入 1–1000 字的订单')
@@ -625,17 +673,18 @@ async function previewAI(button){
  panel.dataset.stale=''
  try{
  const precise=bumperOrder(raw)
- let result
- if(precise)result={items:[precise]}
- else{
+ let result=precise?{items:[precise]}:catalogBlock(raw)
+ if(!result){
  const res=await fetch('/ai',{method:'POST',headers:{'x-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:raw}),signal:AbortSignal.timeout(65000)})
  result=await res.json()
+ if(/改成|改为|改到|不要了|取消|不用了/.test(raw))result.notes=['改量或取消项未能逐条验证，请对照原文核实，移除作废行']
  }
  const {items,error}=result
  if(!panel.isConnected||panel.dataset.stale)return
- if(error||!items?.length){panel.textContent=error||'未识别到有效配件，请修改原文或使用规则识别';return}
+ if(error||!items?.length){panel.textContent=error||result.notes?.join(' · ')||'未识别到有效配件，请修改原文或使用规则识别';return}
  const form=document.createElement('form')
- form.innerHTML='<p class="note">本地识别预览 · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+items.map(({word,side,q,unit})=>{
+ form.innerHTML='<p class="note">本地识别预览 · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+items.map(precise=>{
+ const {word,side,q,unit}=precise
  const candidates=precise?.candidates??aiCandidates(word,side)
  const hint=precise?.auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
@@ -679,7 +728,15 @@ async function createOrder(){
  const raw=$('raw').value.trim(),client=$('client').value
  if(!d.p.length)return toast('请先导入商品或新建商品档案')
  if(!raw)return toast('先输入订单或填入示例')
- const lines=raw.split(/[，,、。；;\n]+/).filter(x=>x.trim()).map(s=>{
+ const block=catalogBlock(raw)
+ if(!block&&/改成|改为|改到|不要了|取消|不用了/.test(raw))return toast('改量或取消项未能对应，请先预览或整理为最终清单')
+ if(block&&!block.items.length)return toast('没有待下单配件，请核对取消项')
+ if(block?.items.some(i=>!i.auto))return toast('有规格或价格待核对，请使用本地 AI 预览或手动选货')
+ const lines=block?block.items.map(({word,q,side,unit,candidates})=>{
+ const l={word,q,side,unit,ai:true}
+ selectPart(l,candidates[0].x)
+ return l
+ }):raw.split(/[，,、。；;\n]+/).filter(x=>x.trim()).map(s=>{
  const item=bumperOrder(s.trim())
  if(item){
  const l={word:s.trim(),q:item.q,side:'',unit:item.unit,ai:true}
