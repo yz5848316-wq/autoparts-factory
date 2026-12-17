@@ -1,0 +1,20 @@
+# 默认拒绝新文件。仅放行已复核的程序与文档。
+*
+!/.gitignore
+!/index.html
+!/server.mjs
+!/ledger.mjs
+!/ai.mjs
+!/xlsx.full.min.js
+!/XLSX-LICENSE.txt
+!/启动.command
+!/本机私密试用.command
+!/使用说明.md
+!/AGENTS.md
+!/PROJECT.md
+!/ARCHITECTURE.md
+!/BUSINESS.md
+!/CHANGELOG.md
+!/DEPLOYMENT.md
+!/TODO.md
+!/ROADMAP.md

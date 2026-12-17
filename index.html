@@ -1,0 +1,562 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汽配工厂 · 经营工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#152743;font:16px/1.55 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:16px 5%;background:white;border-bottom:1px solid #e4ebf3}header b{font-size:21px}i{font-style:normal;background:#185be7;color:white;border-radius:11px;padding:7px 10px}nav{margin:auto}main{max-width:1120px;margin:28px auto;padding:0 18px}.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;align-items:start}section,.card{background:white;border:1px solid #e0e7f1;border-radius:18px;padding:21px;margin-bottom:15px;box-shadow:0 4px 14px #17396305}h1{font-size:27px;margin:0 0 17px}h2{font-size:19px;margin:0 0 12px}button,input,select,textarea{font:inherit;border:1px solid #ccd8e8;background:white;color:inherit;border-radius:10px;padding:10px 13px;max-width:100%;min-width:0}button{cursor:pointer;font-weight:550}button:hover,.sel{background:#e9f1ff;color:#1055ce;border-color:#bcd4ff}nav button{border:none;padding:8px 12px}button:disabled{opacity:.45;cursor:default}.blue,.blue:hover{background:#165fe4;color:white;border-color:transparent}.wide,textarea{width:100%}textarea{resize:vertical;margin:14px 0;background:#f8faff}small,.sub{color:#586b84;font-size:14px}small{display:block}strong{font-size:22px}.space{flex:1}.line{padding:14px 0;border-top:1px solid #e8edf4;overflow-wrap:anywhere}.tag{padding:5px 9px;border-radius:8px;font-size:14px;background:#e5f5ef;color:#117451}.warn{background:#fff2d9;color:#8b5100}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stats button{text-align:left;padding:16px}.stats strong{display:block;font-size:27px;color:#155cdc}.click{cursor:pointer}.click:hover{background:#f6faff}.note{color:#486486;background:#edf4ff;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}#msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#132947;color:white;border-radius:12px;padding:12px 20px;z-index:4}#msg:empty{display:none}dialog{border:0;border-radius:16px;width:min(94%,540px);color:inherit}dialog::backdrop{background:#15274455}#online{color:#117451}footer{text-align:center;padding:18px;color:#657994;font-size:13px}.choose{display:block;width:100%;text-align:left;margin:6px 0}.qty{width:86px}img{max-height:120px;max-width:100%}
+@media(max-width:760px){.grid{display:block}nav{order:3;width:100%;justify-content:space-between;gap:1px}nav button{padding:8px 5px;font-size:15px}main{margin:16px auto;padding:0 12px}header{padding:10px 14px}section{padding:15px}.stats button{padding:10px}h1{font-size:23px}header b{margin-right:auto}.row{gap:7px}.stats{gap:6px}#online{font-size:12px}}
+@media print{header,footer,button,#msg,.noprint{display:none!important}section{box-shadow:none;border:none}}
+</style><style>
+:root{--blue:#175de1;--ink:#132c4a;--muted:#607289;--line:#e4eaf2}
+body{padding-left:212px;background:#f4f7fb;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink)}
+header{padding:12px 3%;gap:16px}header>b{font-size:16px;margin-right:auto}header select{padding:6px 10px}nav{position:fixed;inset:0 auto 0 0;width:212px;display:block;background:#102744;padding:24px 14px;color:#ccdaed;overflow:auto;z-index:5}
+svg{vertical-align:middle;flex-shrink:0}
+.brand{display:flex;align-items:center;gap:11px;font-size:21px;color:white;padding:0 9px 21px}
+.brand svg{background:#2875fb;border-radius:11px;padding:7px;width:39px;height:39px}
+nav small{color:#94acc9;font-size:12px;letter-spacing:2px;margin:21px 14px 8px}
+nav button{display:flex;align-items:center;gap:13px;width:100%;font-weight:500;background:none;color:inherit;padding:12px 15px;margin:3px 0}
+nav button:hover{background:#203e61;color:white}nav .sel{background:#2367e8;color:white}
+main{max-width:1350px;padding:0 3%;margin:28px auto}section{border-radius:15px;box-shadow:0 3px 7px #16345204}
+.top{margin-bottom:23px}.top h1{margin:0;font-size:27px;letter-spacing:.6px}.top small{margin-top:4px}
+button{transition:background .15s}button.blue{padding:12px 20px}.blue:hover{background:#084abb}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:20px}
+.tile{text-align:left;border:1px solid #dfe7f2;padding:19px;border-radius:15px;position:relative;overflow:hidden}
+.tile strong{display:block;font-size:clamp(22px,2.2vw,34px);letter-spacing:-.6px;margin:8px 0}
+.tile svg,.avatar{padding:8px;width:36px;height:36px;border-radius:11px;background:#e9f1ff;color:#1e63d6}
+.tile:first-child{background:linear-gradient(120deg,#114fce,#2976f6);color:white;border-color:transparent}
+.tile:first-child small{color:#e0edff}.tile:first-child svg{color:white;background:#ffffff26}
+.tile:last-child svg{background:#fff1db;color:#b86908}
+.tile:first-child:after{content:"";position:absolute;right:-95px;bottom:-132px;width:230px;height:230px;border-radius:50%;box-shadow:0 0 0 18px #ffffff09,0 0 0 38px #ffffff09,0 0 0 58px #ffffff09}
+.dash{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(290px,1fr);gap:18px;align-items:start}
+.link{padding:5px;border:0;color:var(--blue);background:none;font-size:14px}.head{margin-bottom:16px}.head h2{margin:0;flex:1}
+.avatar{display:grid;place-items:center;font-size:16px;padding:0;font-weight:bold}.vendor{background:#e3f5f1;color:#12776c}
+.money{text-align:right;white-space:nowrap}.money b{font-size:17px}.item{display:flex;align-items:center;gap:12px;padding:16px 0;border-top:1px solid var(--line);cursor:pointer}.item:hover{background:#f7faff}
+.item small{font-size:13px}.badge{color:#215bc4;background:#eaf2ff;padding:4px 9px;font-size:13px;border-radius:6px}
+.alert{background:#fff6e9;border-radius:12px;padding:15px;color:#834714;margin-bottom:18px}.alert small{color:inherit}
+.tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 16px}.tabs button{padding:7px 13px;font-size:14px}
+.flow{display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:8px;border-top:1px solid var(--line);padding:15px 0;align-items:center}.flow>:nth-child(n+3){text-align:right}.diff{background:#fff6e9;color:#914700}.teal{color:#0a7765}
+#msg{bottom:90px}.mobile{display:none}
+@media(max-width:1120px){.dash{grid-template-columns:1fr}.tile{padding:14px}}
+@media(max-width:900px){
+body{padding:0 0 85px}nav{inset:auto 0 0;width:100%;display:flex;flex-wrap:nowrap;background:white;border-top:1px solid #dce5f2;padding:5px 4px calc(5px + env(safe-area-inset-bottom));color:#51657f;gap:0}
+nav small,.brand,nav button.extra{display:none}nav button,nav button.mobile{display:flex;font-size:13px;flex-direction:column;flex:1;gap:3px;padding:6px 0;margin:0}
+nav .sel{color:#145ade;background:#edf4ff}.mobile{display:block}header{gap:8px}header>b{font-size:15px}
+}
+@media(max-width:620px){
+.tiles{grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}.tile{padding:13px}.tile:last-child{grid-column:span 2;display:flex;align-items:center;gap:10px}.tile:last-child small{margin-left:auto}.tile:last-child strong{margin:0}.tile svg{width:29px;height:29px;padding:5px}.tile strong{font-size:21px}.tile small{font-size:12px}
+.top h1{font-size:22px}.top small{font-size:12px}.top{margin-bottom:14px}.dash{gap:0}.item{gap:8px}.item b{font-size:14px}.item small{font-size:12px}.avatar{width:30px;height:30px}
+.flow{grid-template-columns:1fr auto;font-size:14px}.flow>:nth-child(2){grid-row:2}.flow>:nth-child(4){grid-row:2;grid-column:2}.flow>:nth-child(3){grid-column:2;grid-row:1}
+input,select,textarea{font-size:16px}main{margin-top:18px}button.blue{padding:11px 14px}
+}
+@media print{body{padding:0}nav,header{display:none}}
+</style>
+
+<style>.bin{margin-top:12px;padding:10px;color:#154caa;background:#eaf2ff;border-left:4px solid #2367e8;break-after:avoid}.bin~.line{break-inside:avoid}</style><style>
+#paper{display:none}
+@page{margin:13mm 12mm}
+@media print{
+body,main{padding:0!important;margin:0!important;width:100%;max-width:none;background:white;color:#111}
+#app:has(#paper)>:not(section),#app section:has(#paper)>:not(#paper),dialog{display:none!important}
+#app section:has(#paper){padding:0;margin:0}
+#paper{display:block;font:11pt/1.4 system-ui;overflow-wrap:anywhere}
+.paperTop,.paperMeta{display:flex;justify-content:space-between;align-items:baseline;gap:4mm}
+.paperTop{border-bottom:2pt solid;padding-bottom:2mm;margin-bottom:3mm}
+.paperTop b{font-size:19pt}
+#paper table{border-collapse:collapse;table-layout:fixed;width:100%;margin:5mm 0}
+#paper thead{display:table-header-group;break-after:avoid}
+#paper tr,.paperEnd{break-inside:avoid}
+#paper td,#paper th{padding:2.4mm 1.5mm;border:.8pt solid #666;text-align:right}
+#paper th:first-child,#paper .part{text-align:left}
+#paper thead tr:first-child th{border:1.5pt solid #111;border-left:5pt solid #111;font-size:13pt}
+#paper .part,#paper .amount{font-size:12pt;font-weight:650}
+#paper.large .part{font-size:14pt}
+#paper.large .amount{font-size:17pt}
+#paper .amount{text-align:center}
+.tick{display:block;border:1pt solid;width:5mm;height:5mm;margin:auto}
+.paperEnd{break-before:avoid;font-size:13pt;border-top:2pt solid;padding-top:3mm}
+}
+</style>
+<header><b>汽配工厂　<span class="badge">V0.3 试用</span></b><nav id="nav"></nav><small id="online">连接中</small><select id="role" aria-label="操作人"><option>妈妈</option><option>爸爸</option></select></header>
+<main id="app"><section><h2>已连到 Mac</h2>正在加载配件台。如果一直停在这里，请用 Safari 打开并检查是否允许 JavaScript。</section></main><footer>局域网体验版 · 本地账套 · AI 未接入 · 与智慧记独立</footer><dialog id="box"></dialog><div id="msg" role="status"></div>
+<style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;border-top:1px solid #dae3f1;padding:14px 0;overflow-wrap:anywhere}label{display:block;margin:8px 0}dialog{max-height:90vh}#msg{max-width:90vw}nav button{padding:9px 12px}#items{overflow-wrap:anywhere}</style><script src="/xlsx.js"></script>
+<script>
+const $=id=>document.getElementById(id), app=$('app'),box=$('box'),uid=()=>crypto.getRandomValues(new Uint32Array(4)).join('-'),user=uid(),key=location.hash.slice(1)
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const money=x=>x==null?'待补价':'¥'+x.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+let d,page='总览',current=0,filter=-1,query='',busy=false,timer,mode=false,photo='',last=0
+const role=$('role'),ord=()=>d.o.find(x=>x.id===current),client=id=>d.c.find(x=>x.id===id)?.name||'待选客户',prod=id=>d.p.find(x=>x.id===id),lock=()=>d.locks[current],mine=()=>lock()?.user===user
+function toast(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)}
+function btn(label,action,cls=''){return '<button class="'+cls+'" onclick="'+action+'">'+label+'</button>'}
+function closeBox(){box.close();box.innerHTML=''}
+function modal(t){box.innerHTML='<div class="row"><b>配件台</b><span class="space"></span>'+btn('关闭','closeBox()')+'</div><hr>'+t;box.showModal()}
+async function api(op='',fields={}){
+ if(busy){if(op)toast('正在同步，请稍后重试');return false}
+ busy=true
+ try{
+ let r=await fetch('/api',{method:op?'POST':'GET',headers:{'x-key':key,'x-stamp':String(d?.stamp)},body:op?JSON.stringify({rev:d?.rev,id:current,v:ord()?.v,user,role:role.value,token:uid(),op,...fields}):undefined,signal:AbortSignal.timeout?.(40000)})
+ let n=await r.json()
+ if(n.error){if(!d)app.innerHTML='<section><h2>已连到 Mac</h2>'+esc(n.error)+'</section>';toast(n.error);return false}
+ $('online').textContent='● 已连接'
+ if(n.same)return true
+ const sig=x=>JSON.stringify([x.rev,Object.entries(x.locks).map(([k,l])=>[k,l.user,l.ask])])
+ let changed=!d||sig(d)!==sig(n)
+ d=n
+ if(!op&&changed&&!box.open){
+ if(current&&!ord()){current=0;page='总览';render()}else if(page==='资料')return true;else if(page==='开单'&&$('queue')){$('queue').innerHTML=list(page==='总览'?4:5);$('stats').innerHTML=stats()}
+ else if(current||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))render()
+ }
+ return true
+ }catch(e){$('online').textContent='已断开';toast('连接失败，请检查 Mac 服务和网络，核对订单后再操作');return false}
+ finally{busy=false}
+}
+async function go(p,f=-1){
+ if(arguments.length===1)account=''
+ if(['对账','往来'].includes(p)&&arguments.length===1){side=-1;onlyDiff=false}
+ if(busy)return
+ if(mine())await api('release')
+ current=0;page=p;filter=f;query='';render();scrollTo(0,0)
+}
+role.onchange=()=>go('总览')
+function stats(){return ['待确认','待打印','已打印'].map((t,i)=>btn(t+'<strong>'+d.o.filter(o=>o.status===i).length+'</strong>',"go('订单',"+i+")")).join('')}
+function list(limit=Infinity){
+ return d.o.filter(o=>(filter<0||o.status===filter)&&(client(o.client)+o.raw+o.id).includes(query)).slice(0,limit).map(o=>'<div class="row line click" onclick="openOrder('+o.id+')"><div class="space"><b>'+esc(client(o.client))+'</b><small>#'+o.id+' · '+o.lines.length+' 项 · '+new Date(o.issued||o.time).toLocaleDateString()+'</small><small>'+esc(d.locks[o.id]?.role?d.locks[o.id].role+' 正在编辑':o.role||'历史样单')+'</small></div>'+btn(['待确认','待打印','已打印'][o.status]+' ›','',o.status?'tag':'tag warn')+'</div>').join('')||'<p>暂无订单</p>'
+}
+const sample='新凯美瑞水箱架两个，老卡罗拉机盖一个'
+const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M4 6v15h15V11 M9 15l1-4L19 2l3 3-9 9z','M5 3h14v18H5z M9 8h6M9 12h6M9 16h4','M3 6h18v14H3z M3 10h18M15 14h3M6 6l10-3v3','M3 6h18M3 12h9M3 18h9M15 16l2 2 5-6','M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10','M7 7a5 5 0 1 0 10 0 5 5 0 1 0-10 0M3 22v-3q9-9 18 0v3','M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v6l4 2','M3 21V9l6 4V9l6 4 1-10h4l1 18z M7 17h1m3 0h1m3 0h1','M3 12h18M12 3v18','M4 4l16 16M20 8v12H8','M20 20L4 4M4 16V4h12']
+const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[i]+'"/></svg>'
+const names=['总览','开单','订单','往来','对账','商品','客户','记忆','供应商','资料'],labels=['经营总览','微信开单','销售订单','往来账本','年度对账','商品档案','客户档案','纠错记忆','供应商档案','资料与备份']
+function navItem(i,short=false){return btn(icon(i)+(short?names[i]:labels[i]),"closeBox();go('"+names[i]+"')",(page===names[i]?'sel ':'')+(!short?'extra':'mobile'))}
+function navigation(){
+ $('nav').innerHTML='<div class="brand">'+icon(8)+'汽配工厂</div>'+names.map((n,i)=>({0:'<small>工作台</small>',3:'<small>财务往来</small>',5:'<small>基础资料</small>'}[i]||'')+navItem(i)).join('')+[0,1,2,4].map(i=>navItem(i,true)).join('')+btn(icon(0)+'更多','more()','mobile')
+}
+function more(){side=-1;onlyDiff=false;modal([8,9,3,5,6,7].map(i=>navItem(i).replace('extra','choose')).join(''))}
+function head(t,a=''){return '<div class="row head"><h2>'+t+'</h2>'+a+'</div>'}
+function pageHeading(t,sub,a=''){return '<div class="row top"><div class="space"><h1>'+t+'</h1><small>'+sub+'</small></div>'+a+'</div>'}
+let side=-1,onlyDiff=false,year=new Date().getFullYear(),account='',showOther=false
+const num=n=>money(n/100),sum=a=>a.reduce((n,x)=>n+x.amount,0),today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
+const kinds=v=>['期初',v?'采购':'出货',v?'付款':'收款','退货','补差','返差']
+function parties(){return [...d.c.map(x=>({...x,side:0})),...d.s.map(x=>({...x,side:1}))]}
+function book(x){
+ const all=d.entries.filter(e=>e.party===x.id&&e.date.slice(0,4)<=String(year)).sort((a,b)=>a.date.localeCompare(b.date))
+ function read(other){
+ const a=all.filter(e=>e.other===other)
+ const opening=sum(a.filter(e=>e.date.slice(0,4)<year||e.kind==='期初'))
+ const rows=a.filter(e=>+e.date.slice(0,4)===year&&e.kind!=='期初')
+ return {opening,rows,balance:sum(a),has:a.length>0}
+ }
+ const a=read(false),b=read(true),diff=[]
+ if(b.has){
+ const left=[...b.rows],rest=[]
+ function take(x,match,status){
+ const j=left.findIndex(match)
+ if(j<0)return false
+ diff.push([x,left.splice(j,1)[0],status]);return true
+ }
+ if(a.opening!==b.opening)diff.push([{kind:'期初',amount:a.opening},{kind:'期初',amount:b.opening},'期初差异'])
+ for(const x of a.rows)if(!take(x,y=>x.kind===y.kind&&x.date===y.date&&x.amount===y.amount&&x.qty===y.qty&&x.unit===y.unit&&(x.ref?x.ref===y.ref&&(!x.note||!y.note||x.note===y.note):!y.ref&&x.note&&x.note===y.note),'一致'))rest.push(x)
+ for(const x of rest){
+ const same=y=>x.kind===y.kind&&x.ref&&x.ref===y.ref
+ if(left.filter(same).length===1&&take(x,same,'同号待核'))continue
+ const possible=y=>x.kind===y.kind&&x.date===y.date&&x.amount===y.amount
+ if(left.filter(possible).length===1&&take(x,possible,'候选待核'))continue
+ diff.push([x,null,'仅我方'])
+ }
+ left.forEach(y=>diff.push([null,y,'仅对方']))
+ }
+ return {...x,a,b,diff,bad:diff.filter(t=>t[2]!=='一致').length}
+}
+function years(){
+ const y=new Date().getFullYear()
+ return '<select aria-label="对账年度" onchange="year=+this.value;render()">'+[...new Set([year,y,y-1,...d.entries.map(x=>+x.date.slice(0,4))])].sort((a,b)=>b-a).map(i=>'<option value="'+i+'" '+(i===year?'selected':'')+'>'+i+' 年</option>').join('')+'</select>'
+}
+function ledger(i,compare=false,diff=false){side=i;onlyDiff=diff;account='';go(compare?'对账':'往来',-1)}
+function bookList(a,compare){
+ return a.map(x=>'<button class="item wide" style="text-align:left;border:none;border-top:1px solid #dde5ee" onclick="account=\''+x.id+'\';render()"><span class="avatar '+(x.side?'vendor':'')+'">'+esc(x.name[0])+'</span><div class="space">'+esc(x.name)+'<small>'+(x.side?'供应商':'客户')+'</small></div><div class="money"><b>'+num(x.a.balance)+'</b><small>'+(compare&&x.b.has?'对方 '+num(x.b.balance):x.side?'我方应付':'我方应收')+'</small></div><span class="tag '+(x.bad?'warn':'')+'">'+(x.bad?x.bad+' 待核':x.b.has?'一致':'未比对')+'</span> ›</button>').join('')||'<p class="sub">暂无符合条件的往来单位。</p>'
+}
+function overview(){
+ const a=parties().map(book),bad=a.filter(x=>x.bad)
+ app.innerHTML=pageHeading('经营总览','试用账套 · 截至所选年末，含期初和预付款',years()+btn('＋ 微信开单',"go('开单')",'blue'))+
+ '<div class="tiles">'+['客户应收净额','供应商应付净额','对账待核'].map((t,i)=>btn('<div class="row"><span class="space">'+t+'</span>'+icon([10,11,4][i])+'</div><strong>'+(i===2?bad.length+' 家':num(a.filter(x=>x.side===i).reduce((n,x)=>n+x.a.balance,0)))+'</strong><small>'+['查看客户账本','查看供应商账本','仅统计已导入对方账单 ›'][i]+'</small>',i===2?'ledger(-1,true,true)':'ledger('+i+')','tile')).join('')+'</div>'+
+ '<div class="dash"><div><section>'+head('常用操作')+'<div class="row">'+btn('导入资料',"go('资料')",'sel')+btn('记一笔','entry()')+btn('新增客户',"editItem('c')")+btn('新增供应商',"editItem('s')")+'</div><p class="sub">先导入商品和往来单位，再分别录入我方流水和对方账单。</p></section><section>'+head('待核对往来',btn('年度对账 ›','ledger(-1,true)','link'))+(bad.length?bad.slice(0,8).map(x=>btn(esc(x.name)+' · '+x.bad+' 项待核',"viewDiff('"+x.id+"')",'choose')).join(''):'<small>暂无待核差异。未导入对方账单的单位不参与核对。</small>')+'</section></div><section>'+head('销售与打印',btn('全部订单 ›',"go('订单')",'link'))+'<div id="stats" class="stats">'+stats()+'</div><div id="queue">'+list(4)+'</div></section></div>'
+}
+function viewDiff(id){account=id;onlyDiff=true;side=-1;go('对账',-1)}
+const signed=n=>n>0?'+'+num(n):num(n)
+function finance(compare){
+ const a=parties().map(book),x=a.find(y=>y.id===account)
+ app.innerHTML=pageHeading(compare?'年度对账':'往来账本','正数为欠款，负余额为预付款。双方均按我方记账方向展示。',years()+btn('导入账单',"go('资料')")+btn('记一笔','entry(account)','blue'))
+ if(!x){
+ app.innerHTML+='<section><div class="tabs">'+['全部','客户应收','供应商应付'].map((t,i)=>btn(t,'ledger('+(i-1)+','+compare+',false)',i-1===side?'sel':'')).join('')+(compare?btn(onlyDiff?'显示全部':'只看差异','ledger('+side+',true,'+!onlyDiff+')',onlyDiff?'warn':''):'')+'</div><input id="partyFilter" placeholder="查找往来单位" class="wide"><div id="parties"></div></section>'
+ const refresh=()=>$('parties').innerHTML=bookList(a.filter(y=>(side===-1||y.side===side)&&(!onlyDiff||y.bad)&&y.name.includes($('partyFilter').value.trim())),compare)
+ $('partyFilter').oninput=refresh;refresh();return
+ }
+ let run=x.a.opening
+ const cell=e=>e?'<div>'+esc([e.date,e.kind,e.ref,e.note,e.qty==null?'':'数量 '+e.qty,e.unit==null?'':'单价 '+num(e.unit)].filter(Boolean).join(' · '))+'<small>'+signed(e.amount)+'</small></div>':'—'
+ const diffTable=!x.b.has?'<div class="note">请先导入该单位的对方账单。</div>':'<div class="note">对方余额 '+num(x.b.balance)+'　我方减对方 '+signed(x.a.balance-x.b.balance)+'　待核 '+x.bad+' 项</div>'+btn(onlyDiff?'显示全部':'只看差异','onlyDiff=!onlyDiff;render()')+'<div class="pair"><b>我方</b><b>对方</b><b>结果</b></div>'+x.diff.filter(t=>!onlyDiff||t[2]!=='一致').map(([u,v,t])=>'<div class="pair"><div>'+cell(u)+'</div><div>'+cell(v)+'</div><span class="tag '+(t==='一致'?'':'warn')+'">'+t+'</span></div>').join('')
+ app.innerHTML+='<section><div class="row">'+btn('‹ 返回',"account='';render()")+'<b class="space">'+esc(x.name)+'</b>'+btn(compare?'看流水':'核对差异',"onlyDiff=false;page='"+(compare?'往来':'对账')+"';render()")+btn('导出 Excel','exportBook()','sel')+'</div><p>期初 '+num(x.a.opening)+'　'+(x.side?'应付':'应收')+'余额 <strong>'+num(x.a.balance)+'</strong></p>'+(compare?diffTable:x.a.rows.map(e=>{run+=e.amount;return '<div class="line row"><div class="space"><b>'+esc(e.kind+' '+e.ref)+'</b><small>'+esc(e.date+' '+e.note)+'</small>'+(e.base?'<small>关联原单 '+esc(sourceName(e.base))+'</small>':'')+'</div><div class="money">'+signed(e.amount)+'<small>余额 '+num(run)+'</small></div>'+(['采购','出货'].includes(e.kind)?btn('退货 / 差价',"entry(account,'"+e.id+"')",'link'):'')+'</div>'}).join(''))+'</section>'
+}
+function sourceName(id){const e=d.entries.find(x=>x.id===id);return e?[e.date,e.ref,num(e.amount)].join(' '):''}
+function entry(id='',base=''){
+ const a=parties()
+ if(!a.length)return toast('请先添加客户或供应商')
+ modal('<h2>我方记账</h2><label>往来单位<select id="party" class="wide" onchange="kindsFor()"><option value="">请选择</option>'+a.map(x=>'<option value="'+x.id+'" '+(x.id===id?'selected':'')+'>'+(x.side?'供应商 · ':'客户 · ')+esc(x.name)+'</option>').join('')+'</select></label><div id="kindBox"></div><label>日期<input type="date" id="day" class="wide" value="'+today()+'"></label><label>金额（元）<input type="number" id="amt" class="wide" step="0.01"></label><small>期初可为负数，其他填正数。补差增加欠款，返差、退货和收付款冲减欠款。</small><label>单号<input id="ref" class="wide"></label><label>摘要<input id="note" class="wide"></label><p>'+btn('核对并记账','addEntry()','blue wide')+'</p>')
+ kindsFor(base)
+}
+function kindsFor(base=''){
+ const id=$('party').value,k=kinds(id.startsWith('s'))
+ $('kindBox').innerHTML=id?'<label>业务<select id="kind" class="wide" onchange="sourceOpts()">'+k.map((t,i)=>'<option '+(i===(base?3:2)?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div id="orig"></div>':''
+ if(id)sourceOpts(base)
+}
+function sourceOpts(base=''){
+ $('orig').innerHTML=['退货','补差','返差'].includes($('kind').value)?'<label>关联原单<select id="base" class="wide"><option value="">历史原单未导入</option>'+d.entries.filter(e=>!e.other&&e.party===$('party').value&&['采购','出货'].includes(e.kind)).map(e=>'<option value="'+e.id+'" '+(e.id===base?'selected':'')+'>'+esc(sourceName(e.id)+' '+e.note)+'</option>').join('')+'</select></label>':''
+}
+function cents(t){
+ const v=String(t).trim().replace(/[¥￥,，\s]/g,'')
+ if(!/^-?\d+(\.\d{1,2})?$/.test(v))throw Error('请填写有效金额，最多两位小数')
+ return Math.round(Number(v)*100)
+}
+const direction=(k,v)=>k==='期初'?v:Math.abs(v)*(['收款','付款','退货','返差'].includes(k)?-1:1)
+async function addEntry(){
+ try{
+ if(!$('kind'))return toast('请选择单位')
+ const kind=$('kind').value,party=$('party').value,v=cents($('amt').value),date=$('day').value
+ if(v<0&&kind!=='期初')return toast('请填正数，方向由业务类型决定')
+ const amount=direction(kind,v)
+ if(!confirm($('party').selectedOptions[0].text+' '+kind+' '+signed(amount)+'，确认记入我方流水？'))return
+ if(await api('entry',{party,kind,date,amount,base:$('base')?.value,ref:$('ref').value,note:$('note').value})){closeBox();year=+date.slice(0,4);account=party;await go('往来',-1)}
+ }catch(e){toast(e.message)}
+}
+const formats={
+ p:['商品名称','商品编码','规格型号','售价','分类','别名'],c:['客户名称','编码'],s:['供应商名称','编码'],
+ our:['日期','单位名称','业务类型','金额','单号','摘要']
+}
+formats.our.push('数量','单价')
+formats.their=formats.our
+const synonym={'数量':'出货数量|销售数量|件数|实收数量','单价':'价格|成交单价|销售单价','商品名称':'品名|名称|配件名称|货品名称|商品名','商品编码':'编号|货号|商品编号|编码|配件编码|货品编码','售价':'单价|零售价|销售价|销售单价|标准售价|价格','规格型号':'规格|型号|车型','分类':'类别|商品类别|商品分类','客户名称':'名称|客户|单位名称','供应商名称':'名称|供应商|单位名称','单位名称':'客户|供应商|客户名称|供应商名称|往来单位|单位','日期':'业务日期|出货日期|单据日期|交易日期','业务类型':'业务|类型|单据类型|项目','金额':'发生额|合计金额|变动金额|金额（元）|本次金额','单号':'单据编号|凭证号|订单号|单据号','摘要':'商品名称|备注|明细|说明'}
+function writeBook(title,sheets){
+ const w=XLSX.utils.book_new()
+ for(const [name,rows] of Object.entries(sheets)){
+ const ws=XLSX.utils.aoa_to_sheet(rows)
+ ws['!cols']=rows[0].map((_,i)=>({wch:Math.min(55,Math.max(16,...rows.slice(0,200).map(r=>String(r[i]??'').length*2+3)))}))
+ XLSX.utils.book_append_sheet(w,ws,name)
+ }
+ XLSX.writeFile(w,title.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx')
+}
+function exportBook(){
+ const x=book(parties().find(t=>t.id===account)),summary=[['往来单位','年份','我方期初','我方余额','对方余额','待核笔数'],[x.name,year,x.a.opening/100,x.a.balance/100,x.b.has?x.b.balance/100:'未导入',x.bad]]
+ function rows(a){let n=a.opening;return [[...formats.our,'余额','关联原单'],[year+'-01-01',x.name,'期初',n/100,'','','','',n/100],...a.rows.map(e=>[e.date,x.name,e.kind,e.amount/100,e.ref,e.note,e.qty,e.unit==null?undefined:e.unit/100,(n+=e.amount)/100,sourceName(e.base)])]}
+ const detail=e=>e?[e.date||'',e.kind,e.ref||'',e.note||'',e.amount/100]:['','','','','']
+ writeBook(x.name+year+'年度对账',{汇总:summary,我方流水:rows(x.a),...(x.b.has?{对方账单:rows(x.b),逐笔对账:[['状态','我方日期','类型','单号','摘要','金额','对方日期','类型','单号','摘要','金额'],...x.diff.map(([a,b,t])=>[t,...detail(a),...detail(b)])]}:{})})
+}
+function dumpCatalog(){
+ writeBook('工厂基础资料',{商品:[formats.p,...d.p.map(x=>[x.name,x.code,'',x.price,x.cat,x.alias])],客户:[formats.c,...d.c.map(x=>[x.name,x.code])],供应商:[formats.s,...d.s.map(x=>[x.name,x.code])]})
+}
+let workbook,table=[],pending=null
+const ops={batch:'导入',backup:'备份',restore:'恢复',entry:'记账',catalog:'档案变动',new:'新草稿',confirm:'确认出货',save:'修改订单',print:'标记打印'}
+function files(){
+ app.innerHTML=pageHeading('资料与备份','本地解析 Excel / CSV · AI 未连接',btn('导出基础资料','dumpCatalog()'))+
+ (d.local?`<section><h2>导入资料</h2><p class="sub">每次导入一张表，最多 5000 行。仅有客户发来的账单时，请选「对方账单」，不要选「我方流水」。请先用少量脱敏明细试导，移除小计、合计和空白标题行。公式请先粘贴为值。</p>
+ <div class="row"><select id="type" onchange="mapping()"><option value="p">商品资料</option><option value="c">客户档案</option><option value="s">供应商档案</option><option value="our">我方流水 · 影响余额</option><option value="their">对方账单 · 仅核对</option></select>
+ <input id="upload" type="file" accept=".xls,.xlsx,.csv" onchange="loadTable(this)"></div>
+ <div id="chooseSheet"></div><div id="mapping"></div><div id="previewRows"></div></section>
+ <section><h2>本机备份与恢复</h2><p>导入和恢复之前自动留存快照。恢复会覆盖当前账套，请先让其他设备退出编辑。快照保存在同一数据库中。</p>
+ <div class="row">${btn('立即备份',"backup()",'sel')}<select id="snap">${d.snapshots.map(t=>'<option value="'+t+'">'+new Date(t).toLocaleString()+'</option>').join('')}</select>${btn('恢复所选快照','restore()')}</div></section>`:'<section>请在 Mac 本机的 127.0.0.1 页面导入或恢复资料。</section>')+
+ '<section><h2>最近操作</h2>'+d.audit.slice(0,60).map(r=>'<div class="line">'+esc(r.role+' · '+ops[r.op]+' '+r.info)+'<small>'+new Date(r.at).toLocaleString()+'</small></div>').join('')+'</section>'
+ if(d.local){table=[];pending=null;workbook=null;mapping()}
+}
+async function backup(){if(await api('backup')){files();toast('已保存本地快照')}}
+async function restore(){
+ const snapshot=Number($('snap').value)
+ if(snapshot&&confirm('确定以所选快照替换整个试用账套？当前数据也会先备份。')&&await api('restore',{snapshot})){files();toast('已恢复，请其他设备刷新页面')}
+}
+async function loadTable(el){
+ workbook=null;table=[];pending=null;$('chooseSheet').innerHTML='';mapping()
+ try{
+ const file=el.files[0];if(!file)return
+ if(file.size>12000000)throw Error('文件过大，请拆分为 12 MB 以内')
+ let raw=await file.arrayBuffer()
+ if(/\.csv$/i.test(file.name)){
+ let txt=new TextDecoder().decode(raw)
+ if(txt.includes('�'))txt=new TextDecoder('gb18030').decode(raw)
+ workbook=XLSX.read(txt,{type:'string',raw:true})
+ }else workbook=XLSX.read(raw,{type:'array',cellDates:true,sheetRows:5101})
+ $('chooseSheet').innerHTML='<p class="row">工作表<select id="sheetNo" onchange="readSheet()">'+workbook.SheetNames.map((t,i)=>'<option value="'+i+'">'+esc(t)+'</option>').join('')+'</select>表头行<input id="rowNo" value="1" type="number" min="1" max="100" class="qty" onchange="mapping()"></p>'
+ readSheet()
+ }catch(e){toast('文件读取失败：'+e.message)}
+}
+function readSheet(){
+ const ws=workbook.Sheets[workbook.SheetNames[+$('sheetNo').value]]
+ table=[]
+ if(!ws['!ref']){mapping();return toast('空工作表')}
+ const range=XLSX.utils.decode_range(ws['!fullref']||ws['!ref'])
+ if(range.e.r>5099||range.e.c>255){mapping();return toast('工作表超出范围，请裁剪多余空行或列')}
+ range.s={r:0,c:0}
+ table=XLSX.utils.sheet_to_json(ws,{header:1,range,raw:true,defval:'',blankrows:true})
+ $('rowNo').value=1;mapping()
+}
+function invalidate(){pending=null;$('previewRows').innerHTML=''}
+function mapping(){
+ invalidate()
+ const t=$('type').value,f=formats[t],ledger=f===formats.our,h=table[+$('rowNo')?.value-1]||[]
+ $('mapping').innerHTML='<p class="note">'+(ledger?'可用数量 × 单价代替空金额。仅一种业务的表可统一指定缺失类型。双方按我方口径选类型。收款、付款、退货和返差自动冲减。期初按原正负号，跨年无需重复导入。单位按全名匹配，不存在则新建。':t==='p'?'名称和规格将组合为商品名。售价可空，开单前补全。多个别名请用逗号分隔。':'同名或同编码会拦截，原档案不会被覆盖。')+'</p><small>标准列：'+f.join('、')+'</small>'+
+ (h.length?(ledger?'<p class="row"><select id="side" onchange="invalidate();$(\'defaultKind\').value=\'\'"><option value="c">客户应收</option><option value="s">供应商应付</option></select><select id="defaultKind" onchange="invalidate()"><option value="">缺类型时请指定</option><option>出货</option><option>采购</option><option>收款</option><option>付款</option><option>退货</option><option>补差</option><option>返差</option></select><input id="fallback" oninput="invalidate()" placeholder="未填单位时的统一名称"></p>':'')+'<div class="fields">'+f.map((key,i)=>{
+ const matches=[key,...(synonym[key]||'').split('|')].filter(Boolean)
+ const pick=matches.map(m=>h.findIndex(x=>String(x).trim()===m)).find(n=>n>=0)
+ return '<label>'+key+'<select class="wide" id="map'+i+'" onchange="invalidate()"><option value="-1">不使用</option>'+h.map((v,n)=>'<option value="'+n+'" '+(n===pick?'selected':'')+'>'+XLSX.utils.encode_col(n)+' · '+esc(v)+'</option>').join('')+'</select></label>'
+ }).join('')+'</div><p>'+btn('预览并检查','prepare()','blue')+'</p>':'')
+}
+function isoDate(x){
+ if(x instanceof Date)return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')
+ if(typeof x==='number'&&x<100000){const z=XLSX.SSF.parse_date_code(x);if(z)return isoDate(z.y+'-'+z.m+'-'+z.d)}
+ const m=String(x).trim().match(/^(\d{4})[-年\/.]?(\d{1,2})[-月\/.]?(\d{1,2})日?(?:\s.*)?$/)
+ if(!m)throw Error('日期请含年月日')
+ const y=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')
+ if(isNaN(Date.parse(y))||new Date(y).toISOString().slice(0,10)!==y)throw Error('日期无效')
+ return y
+}
+function prepare(){
+ invalidate()
+ const t=$('type').value,fields=formats[t],cols=fields.map((_,i)=>+$('map'+i).value),rows=[],errors=[],seen=new Set(),out=[],first=+$('rowNo').value
+ if(!Number.isInteger(first)||first<1||first>table.length)return toast('请核对表头行')
+ if(cols.some((n,i)=>n>=0&&cols.indexOf(n)!==i))return toast('同一列不能重复映射')
+ const ws=workbook.Sheets[workbook.SheetNames[+$('sheetNo').value]]
+ for(let i=first;i<table.length;i++){
+ const row=table[i];if(row.every(x=>String(x).trim()===''))continue
+ try{
+ const values=cols.map((n,j)=>{
+ if(n<0)return ''
+ const cell=ws[XLSX.utils.encode_cell({r:i,c:n})]
+ if(cell?.f||cell?.t==='e')throw Error('公式或错误单元格，请粘贴为值')
+ return fields[j]==='日期'?row[n]:String((/编码|单号/.test(fields[j])?cell?.w:null)??row[n]??'').trim()
+ })
+ const [a,b,c,e,f,g,qty,unit]=values
+ let r
+ if(fields===formats.our){
+ const side=$('side').value,name=b||$('fallback').value.trim(),kind=({'销售':'出货','销售出库':'出货','销售单':'出货','采购入库':'采购','客户退货':'退货','销售退货':'退货','采购退货':'退货','期初余额':'期初','收到货款':'收款','补差价':'补差','返差价':'返差'})[c]||c||$('defaultKind').value
+ if(!kinds(side==='s').includes(kind))throw Error('类型可选 '+kinds(side==='s').join('、'))
+ const quantity=qty===''?undefined:Math.abs(Number(qty.replace(/[,，]/g,''))),price=unit===''?undefined:cents(unit)
+ if(quantity!==undefined&&(!Number.isFinite(quantity)||quantity>1000000)||price!==undefined&&price<0)throw Error('数量或单价不合法')
+ const computed=quantity!==undefined&&price!==undefined?Math.round(quantity*price):null
+ const v=e===''&&computed!==null?computed:cents(e)
+ if(computed!==null&&Math.abs(v)!==computed)throw Error('数量乘单价与金额不一致，请核实折扣或取消数量、单价映射')
+ if(!name||(!v&&kind!=='期初')||(v<0&&['出货','采购','补差'].includes(kind)))throw Error('请核对单位、金额及方向')
+ r={date:isoDate(a),name,side,kind,amount:direction(kind,v),qty:quantity,unit:price,ref:f,note:g}
+ const party=d[side].find(x=>x.name===name)?.id
+ if(d.entries.some(l=>l.party===party&&l.other===(t==='their')&&l.date===r.date&&l.kind===kind&&l.ref===f&&l.note===g&&l.amount===r.amount))throw Error('账本已有相同记录')
+ out.push([r.date,name,kind,signed(r.amount),f,g,quantity,unit])
+ }else{
+ if(!a)throw Error('缺少名称')
+ r={name:a+(t==='p'&&c&&!a.includes(c)?' '+c:''),code:b}
+ if(t==='p'){r.price=e===''?null:cents(e)/100;r.cat=f;r.alias=g;if(r.price<0)throw Error('售价不能为负')}
+ if(d[t].some(x=>x.name===r.name||b&&x.code===b)||rows.some(x=>x.name===r.name||b&&x.code===b))throw Error('重名或重码，请核对规格')
+ out.push([r.name,b,t==='p'?r.price??'待补价':'',r.cat,r.alias])
+ }
+ const key=JSON.stringify(r);if(seen.has(key))throw Error('重复行，请核对单号或摘要')
+ seen.add(key);rows.push(r)
+ }catch(err){errors.push('第 '+(i+1)+' 行：'+err.message)}
+ }
+ if(!rows.length||rows.length>5000)errors.push('每批限 1–5000 条有效记录')
+ if(!errors.length)pending={type:t,rows,rev:d.rev}
+ $('previewRows').innerHTML='<h2>'+esc($('type').selectedOptions[0].text)+' · '+rows.length+' 行'+(fields===formats.our?' · 净变动 '+num(sum(rows)):'')+'</h2>'+(errors.length?'<div class="alert">'+errors.length+' 个问题，尚未写入<br>'+errors.slice(0,15).map(esc).join('<br>')+'</div>':btn('确认导入 '+rows.length+' 行','commitBatch()','blue'))+'<div style="max-height:340px;overflow:auto">'+out.map(a=>'<div class="line">'+a.map(esc).join('　')+'</div>').join('')+'</div>'
+}
+async function commitBatch(){
+ if(!pending||!confirm('请核对账单方向、日期和金额。确定写入试用账套？'))return
+ if(await api('batch',pending)){pending=null;table=[];workbook=null;files();toast('已导入。可在本机备份中回到导入前。')}
+}
+function render(){
+ navigation()
+ role.disabled=!!current
+ if(current){detail();return}
+ if(page==='资料')return files()
+ if(page==='总览')return overview()
+ if(['往来','对账'].includes(page))return finance(page==='对账')
+ if(page==='开单'){
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div><div class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+btn('识别并生成草稿 →','createOrder()','blue wide')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ if(mode){$('nick').oninput=recommend;recommend()}
+ }else if(page==='订单'){
+ app.innerHTML='<h1>订单中心</h1><section><div class="row">'+['全部','待确认','待打印','已打印'].map((t,i)=>btn(t,"go('订单',"+(i-1)+")",filter===i-1?'sel':'')).join('')+'</div><p><input class="wide" placeholder="搜索客户、订单号、原话" oninput="query=this.value;$(\'orders\').innerHTML=list()"></p><div id="orders">'+list()+'</div></section>'
+ }else catalog()
+}
+function switchMode(m){if(m!==mode){mode=m;render()}}
+function example(){$('raw').value=sample}
+function preview(el){if(el.files[0]){$('preview').src=URL.createObjectURL(el.files[0])}}
+function options(id){return '<option value="">请选择客户</option>'+d.c.map(c=>'<option value="'+c.id+'" '+(id===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')}
+function recommend(){const n=$('nick').value.trim(),a=d.nick.filter(x=>x.name===n);$('client').value=a.length===1?a[0].c:a.length?'':d.c.find(x=>x.name===n)?.id||''}
+function rank(word,c){
+ const norm=s=>s.replace(/龙门架|水箱架/g,'水箱框架').replace(/发动机盖|机盖/g,'发动机盖').replace(/叶子板/g,'翼子板').replace(/前杠/g,'前保险杠').replace(/后杠/g,'后保险杠').replace(/新款/g,'新').replace(/老款/g,'老').replace(/款/g,'')
+ const w=norm(word).replace(/\s/g,''),mem=d.mem.find(x=>x.c===c&&x.word===word)
+ return d.p.map(x=>{
+ const n=norm(x.name).replace(/\s/g,''),alias=(x.alias||'').split(/[,，;；、]/).filter(Boolean).some(a=>norm(a.trim())===w),score=[...w].filter(t=>n.includes(t)).length
+ return {...x,match:n===w||alias,score:score+(alias?80:0)+(x.id===mem?.p?100:0)+(n.includes(w)?20:0),prior:x.id===mem?.p}
+ }).sort((a,b)=>b.score-a.score)
+}
+function selectPart(l,x){Object.assign(l,{p:x.id,price:x.price,name:x.name,cat:x.cat})}
+async function createOrder(){
+ const raw=$('raw').value.trim(),client=$('client').value
+ if(!d.p.length)return toast('请先导入商品或新建商品档案')
+ if(!raw)return toast('先输入订单或填入示例')
+ const lines=raw.split(/[，,、。；;\n]+/).filter(x=>x.trim()).map(s=>{
+ const m=s.trim().match(/(\d+|[一二两三四五六七八九十])\s*(个|件|对|只|套|台|支|张|根|条|片|盏|块)?$/)
+ const word=(m?s.trim().slice(0,m.index):s).trim(),q=m?Number(m[1])||Math.max(1,'一二三四五六七八九十'.indexOf(m[1])+1):1
+ const l={word,q:m?.[1]==='两'?2:q},matches=rank(word,client).filter(x=>x.match)
+ if(matches.length===1&&matches[0].price!==null)selectPart(l,matches[0])
+ return l
+ })
+ if(!lines.length||lines.some(l=>!l.word||l.q>9999))return toast('请核对配件名和数量')
+ if(await api('new',{raw,client,lines,nick:$('nick')?.value.trim()||''})){current=d.result;last=Date.now();render();scrollTo(0,0)}
+}
+async function openOrder(id){
+ if(busy)return
+ const o=d.o.find(x=>x.id===id)
+ if(!o.status&&!d.locks[id])await api('lock',{id})
+ current=id;last=Date.now();render();scrollTo(0,0)
+}
+function total(o){return money(o.lines.reduce((s,l)=>s+(l.price||0)*Math.round(l.q)*100,0)/100)}
+function pickExample(){
+ $('raw').value='老凯美瑞后杠两个，老卡罗拉大灯一个，老雅阁前杠一个，老轩逸大灯两个'
+}
+const defaults=[
+ ['保险杠',/保险[杠杆]|前杠|后杠|前后杠|防撞杠|包围|^杠$/],
+ ['车灯',/灯/],
+ ['水箱框架',/龙门架|水箱架|水箱框/],
+ ['机盖',/机盖|引擎盖/],
+ ['翼子板',/翼子板|叶子板/],
+ ['中网',/中网|格栅/],
+ ['后视镜',/后视镜|倒车镜/],
+ ['冷凝器',/冷凝器/],
+ ['其他配件',/.*/]
+]
+let bins=defaults
+function binFor(x){
+ if(x.cat){const j=bins.findIndex(a=>a[0]===x.cat);if(j>=0)return j}
+ const title=x.name||x.word||''
+ if(/灯/.test(title)&&!/灯孔|灯位|带灯|无灯/.test(title))return 1
+ return bins.findIndex(([,test])=>test.test(title))
+}
+let byBin=true
+function switchSort(){byBin=!byBin;detail()}
+function grouped(o,draw){
+ const groups=bins.map(()=>[])
+ o.lines.forEach((x,i)=>groups[binFor(x)].push({x,i}))
+ const totalQty=o.lines.reduce((n,x)=>n+x.q,0)
+ const title='<div class="row pickTitle"><b class="space">'+(byBin?'按类拿货':'录入顺序')+' · '+o.lines.length+' 项 / '+totalQty+' 件</b>'+btn(byBin?'看原顺序':'按类拿货','switchSort()','link')+'</div>'
+ if(!byBin)return title+o.lines.map(draw).join('')
+ return title+groups.map((items,j)=>{
+ if(!items.length)return ''
+ const qty=items.reduce((n,r)=>n+r.x.q,0),pending=items.filter(r=>!r.x.p).length
+ return '<div class="row bin"><b class="space">'+esc(bins[j][0])+'</b>'+(pending?'<span class="tag warn">'+pending+' 项待核</span>':'')+'<b>'+items.length+' 项 · '+qty+' 件</b></div>'+items.map(({x,i})=>draw(x,i)).join('')
+ }).join('')
+}
+let paperPrefs={prices:true,boxes:true,large:true,note:''}
+try{Object.assign(paperPrefs,JSON.parse(localStorage.getItem('factory.paper.v1')||'{}'))}catch{}
+function paperSettings(){
+ const check=(k,t)=>'<p><label><input type="checkbox" id="'+k+'" '+(paperPrefs[k]?'checked':'')+'> '+t+'</label></p>'
+ modal('<h2>分类打印偏好</h2>'+check('slip','横向两联纸（试排 241 × 140 mm）')+'<small>复写纸打印 1 份，两联内容相同。请先核对纸张尺寸。</small>'+check('prices','显示单价和金额（取消后只印拿货单）')+check('boxes','每行留出手写勾选框')+check('large','加大配件名和数量')+'<label>固定拿货提醒<input id="tip" class="wide" maxlength="60" placeholder="例如：装车前核对左右件" value="'+esc(paperPrefs.note)+'"></label><p class="sub">保存在此浏览器，适用于之后的打印。</p>'+btn('保存偏好','storePaper()','blue wide'))
+}
+function storePaper(){
+ paperPrefs={slip:$('slip').checked,prices:$('prices').checked,boxes:$('boxes').checked,large:$('large').checked,note:$('tip').value.trim()}
+ try{localStorage.setItem('factory.paper.v1',JSON.stringify(paperPrefs))}catch{toast('仅本次打开有效')}
+ closeBox();detail()
+}
+function landscapeSheet(o){
+ const {prices,boxes,large,note}=paperPrefs
+ const rows=bins.flatMap(([label],i)=>o.lines.filter(x=>binFor(x)===i).map((x,k)=>'<tr class="'+(k?'':'start')+'">'+(boxes?'<td><span class="tick"></span></td>':'')+'<td>'+esc(label)+'</td><td class="part">'+esc(x.name)+'</td><td class="amount">'+x.q+'</td>'+(prices?'<td>'+money(x.price)+'</td><td>'+money(x.price*x.q)+'</td>':'')+'</tr>')).join('')
+ return `<article id="paper" class="slip ${large?'large':''}"><style>@page{size:241mm 140mm;margin:8mm 14mm}
+ @media print{
+ #paper.slip table{margin:0;font-size:11pt}
+ #paper.slip td,#paper.slip th{padding:1mm 2mm;text-align:center;color:black;border:1px solid #333}
+ #paper.slip .part{text-align:left}
+ #paper.slip .start td{border-top:1.5pt solid}
+ #paper.slip.large .amount{font-size:14pt}
+ #paper.slip.large .part{font-size:13pt}
+ #paper.slip thead tr:first-child th{border:0;padding:0 0 2mm;font-size:11pt}
+ #paper.slip .paperTop{margin:0 0 1mm;padding:0;border:0}
+ #paper.slip .paperTop b{font-size:16pt}
+ #paper.slip .paperEnd{display:inline-block;width:100%;font-size:11pt;border:0;padding-top:2mm}
+ }</style><table><colgroup>${boxes?'<col style="width:11mm">':''}<col style="width:27mm"><col><col style="width:18mm">${prices?'<col style="width:29mm"><col style="width:32mm">':''}</colgroup>
+ <thead><tr><th colspan="${3+Number(boxes)+2*Number(prices)}"><div class="paperTop"><b>汽配工厂　${prices?'销售单':'拿货单'}</b><span>试用　单号 #${o.id}</span></div><div class="paperMeta"><span>客户　${esc(client(o.client))}</span><span>${new Date(o.issued||o.time).toLocaleDateString('zh-CN')}</span></div></th></tr>
+ <tr>${boxes?'<th>核</th>':''}<th>类别</th><th>车型及配件</th><th>数量</th>${prices?'<th>单价</th><th>金额</th>':''}</tr></thead><tbody>${rows}</tbody></table>
+ <div class="paperEnd"><div class="paperMeta"><b>单号 #${o.id}　共 ${o.lines.length} 项 / ${o.lines.reduce((n,x)=>n+x.q,0)} 件</b><b>${prices?'合计 '+total(o):''}</b></div>${note?esc(note)+'<br>':''}拿货人 __________　　 复核人 __________　　 签收 __________</div></article>`
+}
+
+function sheet(o){
+ if(paperPrefs.slip)return landscapeSheet(o)
+ const {prices,boxes,large,note}=paperPrefs
+ const qty=a=>a.reduce((n,l)=>n+l.q,0)
+ return '<article id="paper" class="'+(large?'large':'')+'"><div class="paperTop"><b>汽配工厂　'+(prices?'销售单':'拿货单')+'</b><span>试用　#'+o.id+'</span></div><div class="paperMeta"><b>客户　'+esc(client(o.client))+'</b><span>'+new Date(o.issued||o.time).toLocaleDateString('zh-CN')+'</span></div>'+
+ (note?'<p>提醒　'+esc(note)+'</p>':'')+
+ bins.map(([name],i)=>{
+ const a=o.lines.filter(x=>binFor(x)===i)
+ if(!a.length)return ''
+ return '<table><colgroup>'+(boxes?'<col style="width:10mm">':'')+'<col><col style="width:19mm">'+(prices?'<col style="width:26mm"><col style="width:31mm">':'')+'</colgroup><thead><tr><th colspan="'+(2+Number(boxes)+2*Number(prices))+'"><div class="paperMeta"><b>'+esc(name)+'</b><span>#'+o.id+'　全组 '+a.length+' 项 / '+qty(a)+' 件</span></div></th></tr><tr>'+(boxes?'<th>核</th>':'')+'<th>车型及配件</th><th>数量</th>'+(prices?'<th>单价</th><th>金额</th>':'')+'</tr></thead><tbody>'+
+ a.map(x=>'<tr>'+(boxes?'<td><span class="tick"></span></td>':'')+'<td class="part">'+esc(x.name)+'</td><td class="amount">'+x.q+'</td>'+(prices?'<td>'+money(x.price)+'</td><td>'+money(x.q*x.price)+'</td>':'')+'</tr>').join('')+'</tbody></table>'
+ }).join('')+'<div style="display:inline-block;width:100%;vertical-align:top"><div class="paperEnd">单号 #'+o.id+'　'+esc(client(o.client))+'<div class="paperMeta"><b>全单合计　'+o.lines.length+' 项 / '+qty(o.lines)+' 件</b><b>'+(prices?total(o):'')+'</b></div><p>拿货人 ______________　　复核人 ______________</p></div></div></article>'
+}
+function paperActions(o){
+ return '<div class="row">'+btn('打印分类'+(paperPrefs.prices?'销售单':'拿货单'),'window.print()','blue')+btn('打印偏好','paperSettings()')+(o.status===1?btn('标记已打印','markPrinted()'):'')+'</div><small>'+(paperPrefs.slip?'横向两联试排 · 打印 1 份':'普通纸')+' · 按类别排列 · '+(paperPrefs.prices?'含价格':'不含价格')+'。'+(o.status===1?'确认出纸后再标记已打印。':'可按需补打。')+'</small>'+sheet(o)
+}
+function detail(){
+ const extra=new Set(ord().lines.map(x=>x.cat).filter(c=>c&&!defaults.some(a=>a[0]===c)))
+ bins=[...defaults.slice(0,-1),...Array.from(extra,c=>[c,/(?!)/]),defaults.at(-1)]
+ const o=ord(),editing=mine()&&!o.status,ready=o.lines.every(l=>l.p),l=lock()
+ app.innerHTML='<div class="row"><h1 class="space">'+['订单草稿','打印预览','已标记打印'][o.status]+' #'+current+'</h1>'+btn('返回订单',"go('订单')")+'</div><section>'+
+ (o.status?'<h2>试用销售单 · '+esc(client(o.client))+'</h2><small>'+new Date(o.issued||o.time).toLocaleString()+'</small>':
+ '<div class="row"><b class="space">'+(editing?'正在编辑 · 自动保存':l?l.role+' 正在编辑 · 只读':'可接手')+'</b>'+(editing?btn(l.ask?l.ask+' 申请接手 · 交出':'交出编辑权',"control('release')"):l?btn('申请接手',"control('ask')"):btn('开始编辑',"control('lock')"))+'</div><p>客户 '+(editing?'<select onchange="save({client:this.value})">'+options(o.client)+'</select>':esc(client(o.client)))+'</p>')+
+ '<div class="note noprint">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+
+ grouped(o,(x,i)=>'<div class="line"><small>'+esc(x.word)+'</small><div class="row"><b class="space">'+(x.p?esc(x.name):'<span class="tag warn">待核实型号</span>')+'</b>'+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
+ (editing?btn('＋ 添加配件','pick('+o.lines.length+')'):'')+'<p class="line row">'+(ready?'合计':'已选小计')+'<span class="space"></span><strong>'+total(o)+'</strong></p>'+
+ (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
+}
+async function control(op){if(await api(op)){last=Date.now();render();if(op==='ask')toast('已请求编辑权，交接后点击开始编辑')}}
+async function save(change){
+ if(!mine())return toast('请重新获取编辑权')
+ if(await api('save',{lines:ord().lines,client:ord().client,...change})){last=Date.now();render()}else render()
+}
+function quantity(i,v){const lines=structuredClone(ord().lines);lines[i].q=Number(v);save({lines})}
+function removeLine(i){save({lines:ord().lines.filter((_,j)=>j!==i)})}
+function pick(i){
+ modal('<h2>'+esc(ord().lines[i]?.word||'添加配件')+'</h2><input class="wide" id="search" placeholder="商品名或编号" oninput="choices('+i+')"><div id="choices"></div>');choices(i)
+}
+function choices(i){
+ const q=$('search').value.trim(),word=ord().lines[i]?.word||''
+ $('choices').innerHTML=rank(q||word,ord().client).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>btn(esc(x.name)+'<small>'+(x.prior?'该客户上次选择 · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')).join('')||'没有找到配件'
+}
+function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1});selectPart(lines[i],prod(id));closeBox();save({lines})}
+function confirmOrder(){
+ const o=ord()
+ modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。</small>'+btn('确认无误','submitOrder()','blue wide'))
+}
+async function submitOrder(){const o=ord();if(await api('confirm',{lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
+async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
+function catalog(){
+ const type=page==='商品'?'p':page==='客户'?'c':page==='供应商'?'s':'mem'
+ app.innerHTML='<div class="row"><h1 class="space">'+page+' · '+d[type].length+'</h1>'+(type==='mem'?'':btn('新增'+page,"editItem('"+type+"')",'blue'))+'</div><section><input id="find" class="wide" placeholder="输入名称、编号或叫法" oninput="rows()"><div id="items"></div></section>'
+ rows()
+}
+function rows(){
+ const type=page==='商品'?'p':page==='客户'?'c':page==='供应商'?'s':'mem'
+ const arr=type==='mem'?[...d.mem,...d.nick]:d[type]
+ $('items').innerHTML=arr.map(x=>{
+ const name=x.c?client(x.c)+' · '+(x.word||x.name):x.name
+ const sub=x.c?(x.p?'上次选择 '+prod(x.p)?.name:'微信昵称'):[x.code,x.cat,x.alias,type==='p'?money(x.price):''].filter(Boolean).join(' · ')
+ return (name+sub).toLowerCase().includes($('find').value.trim().toLowerCase())?'<div class="line row"><div class="space">'+esc(name)+'<small>'+esc(sub)+'</small></div>'+(x.c?'':btn('编辑',"editItem('"+type+"','"+x.id+"')"))+'</div>':''
+ }).join('')||'<p>暂无记录</p>'
+}
+function editItem(type,id=''){
+ const x=d[type].find(x=>x.id===id)
+ modal('<p>名称<input id="itemName" class="wide" value="'+esc(x?.name)+'"></p>'+'<p>编码<input id="code" class="wide" value="'+esc(x?.code)+'"></p>'+(type==='p'?'<p>分类<input class="wide" id="cat" placeholder="留空按名称归类" value="'+esc(x?.cat)+'"></p><p>别名<input class="wide" id="alias" placeholder="逗号分隔" value="'+esc(x?.alias)+'"></p><p>统一售价<input class="wide" id="price" type="number" value="'+(x?.price??'')+'"></p>':'')+btn('保存',"record('"+type+"','"+id+"',false)",'blue')+(id?btn('删除',"record('"+type+"','"+id+"',true)"):''))
+}
+async function record(type,id,remove){
+ if(remove&&!confirm('确认删除这条档案？'))return
+ if(await api('catalog',{type,id,remove,name:$('itemName').value.trim(),code:$('code').value,cat:$('cat')?.value,alias:$('alias')?.value,price:$('price')?.value?Number($('price').value):null})){closeBox();render()}
+}
+if(!key){
+ $('online').textContent='已连到 Mac'
+ app.innerHTML='<section><h2>手机已连到 Mac</h2><p>局域网连接正常。请扫描 Mac 上的完整二维码，或粘贴带 # 的完整链接。</p><input class="wide" id="access" placeholder="粘贴完整链接或连接码"><p><button class="blue" id="join">进入配件台</button></p></section>'
+ $('join').onclick=()=>{const k=$('access').value.trim().split('#').pop();if(!/^[0-9a-f]{32}$/.test(k))return toast('连接码不完整');location.hash=k;location.reload()}
+}else{
+api()
+setInterval(async()=>{
+ if(busy)return
+ if(mine()&&Date.now()-last<240000&&lock().end-Date.now()<23000){if(await api('lock'))return}
+ await api()
+},1500)
+}
+</script></html>

@@ -1,0 +1,54 @@
+# V0.3 技术架构
+
+## 源码与边界
+
+| 文件 | 实际职责 |
+|---|---|
+| [index.html](index.html) | 原生 HTML、CSS、JavaScript，单页导航、手机布局、表格读取、规则匹配、账本汇总、打印模板 |
+| [server.mjs](server.mjs) | Node HTTP 单进程，启动、鉴权、状态同步、订单锁、快照、持久化 |
+| [ledger.mjs](ledger.mjs) | blank、catalog、post、batch，业务校验和写入 |
+| [ai.mjs](ai.mjs) | 关闭的模型适配器 |
+| [xlsx.full.min.js](xlsx.full.min.js) | 本地浏览器表格组件，来自 @e965/xlsx，见 [许可证](XLSX-LICENSE.txt) |
+| [启动.command](启动.command) / [本机私密试用.command](本机私密试用.command) | macOS 下局域网与回环启动 |
+
+运行时使用 Node 内置 node:sqlite、http、crypto、fs、os、child_process。无需前端构建或 npm 启动。未使用 Vue、FastAPI、Socket.IO、向量库、OCR 或真实 LLM。测试脚本另有依赖。
+
+## 存储模型
+
+SQLite 文件默认位于程序目录，文件名为 `试用.sqlite`。以下由源码确认，实际记录值不入文档。
+
+| 表 | 列与用途 |
+|---|---|
+| store | id INTEGER PRIMARY KEY，data TEXT。id=1 存整个账套的 JSON |
+| snapshots | id INTEGER PRIMARY KEY 为毫秒时间戳，data TEXT 为当时的全量 JSON。界面仅列最近 25 个，未见过期清理 |
+
+业务对象均在 JSON 内，没有单独的 SQL 商品表或流水表。字段如下。
+
+| 键 | 内容 |
+|---|---|
+| p | 商品 id、name、code、price（元，可空）、alias、cat |
+| c / s | 客户 / 供应商 id、name、code。用户业务编码与内部 ID 分开 |
+| o | id、client、raw、nick、lines、status、v、time、role，确认后含 issued。行含 word、q、p、name、price、cat，未匹配时部分字段缺省 |
+| mem / nick | 客户 c 与原话 word 对应商品 p；微信名称 name 对应客户 c |
+| entries | id、party、date、kind、amount（整数分）、ref、note、other、base，可选 qty 和 unit（单价分）。base 指向原流水 id |
+| audit / rev | 操作摘要 at、op、role、info 与全局版本计数。无逐字段差异或防篡改保证 |
+
+服务启动读入全量状态。写入在副本上校验，成功后整份替换。业务变动增加 rev 并记操作摘要。batch、backup、restore 写入前留快照，恢复保留当前操作历史及版本演进。快照与主状态不是跨表单个事务。禁止多个服务同时写同一文件。订单锁、去重集合、同步戳仅在内存，重启失效。数据库没有显式 schema 版本，变更须兼容旧记录并验证迁移。
+
+## 请求与同步
+
+- GET / 返回页面，GET /xlsx.js 返回本地依赖。连接码每次启动随机生成，浏览器从 URL 片段读取，通过 x-key 请求头发送。不要记录实际值。
+- GET /api 约每 1.5 秒轮询，x-stamp 相同返回 same，否则返回全量状态、锁、同步戳、是否本机及本机可见的快照编号。前端要判断 JSON 的 error 字段。连接为 HTTP，操作人标签不构成鉴权。
+- POST /api 共用 JSON，字段含 op、user、role、token、rev、id、v 与业务载荷。catalog / entry / batch / restore 检查 rev。batch / backup / restore 限回环来源。请求按字符串长度限制在 12000000 以下。
+- new 创建草稿并取锁，lock / ask / release 分别处理编辑、申请、释放。租期约 45 秒，前端近期活跃时续租。save / confirm 校验锁和版本，print 校验订单版本及状态。订单状态 0 草稿、1 已确认待打印、2 已标记打印。浏览器调用系统打印与更新状态分离。
+- index.html 的 loadTable、mapping、prepare、commitBatch 负责读取及预览，服务端 batch 再校验。book 做双方流水核对，exportBook 导出。rank 排候选，binFor 分组，sheet / landscapeSheet 排版。
+
+## AI 预留设计
+
+当前 /ai 检查连接码，以 x-task 选择 order、classification、reconcile、preferences；传给 suggest 的 input、context 均为空，返回禁用状态、空建议和说明。没有输入上传、模型路由、费用或真实理解能力。
+
+未来拟由服务端适配模型，接收经授权且最小化的文本或截图，检索相关商品候选；返回 sourceIndex、候选 ID、置信度与警告，前端逐行核准。单价、合计、余额、打印和入账仍由业务代码控制。自然语言偏好先转换成允许的规则，展示影响范围并支持撤销。不得直接执行生成代码、改账或上传整库。以脱敏样本验证歧义、成本、超时、失败回退后再决定服务商。凭据仅放服务端安全配置中。
+
+## 扩展限制
+
+全量 JSON 写入、全量同步、客户端逐项匹配和名称查找会随规模增长。大表与多用户需压测。公网化前评估独立关系表、索引、持久化幂等、事务、按权限增量同步和真正的账号隔离。当前没有这些保证。
