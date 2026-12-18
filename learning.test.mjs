@@ -1,0 +1,88 @@
+import './learning.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+const {record,lookup,review,related}=learning
+test('独立确认、审核、冲突、重置、撤销和隔离',()=>{
+ const d={p:['a','b'].map(id=>({id,price:1}))}
+ const l={word:'旧称',p:'a'},o={client:'甲',raw:'21款车型 旧称',lines:[l,l]}
+ const get=(c='甲')=>lookup(d,c,o.raw,l)
+ for(let i=1;i<=5;i++){
+  o.id=i;record(d,o,'爸爸');record(d,o,'爸爸')
+  assert.equal(get().n,i);assert.equal(get().prior,i>=3);assert.equal(get().auto,i===5)
+ }
+ assert(!get('乙'));assert(!lookup(d,'甲','22款车型 旧称',l))
+ assert(!lookup(d,'甲',o.raw+'取消',l))
+ const act=action=>review(d,{action,index:get().i,role:'妈妈'})
+ act('全局审核');assert(get('乙').auto)
+ l.p='b';o.id++;record(d,o,'爸爸')
+ assert(get().blocked);assert.equal(get().n,1);assert(!get('乙'))
+ assert.throws(()=>act('全局审核'))
+ act('复核');assert.equal(get().n,0)
+ d.learning.push({action:'目录变更'});assert(get().blocked)
+ act('撤销');assert(!get())
+})
+test('整单处理改量和取消，同义词检索',()=>{
+ const js=readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
+ new vm.Script(js)
+ const d={p:['前杠上体','前杠下体'].map(part=>({name:'21测试A1'+part,price:1}))}
+ const parse=vm.runInNewContext(js.slice(js.indexOf('function catalogBlock'),js.indexOf('\n}',js.indexOf('function catalogBlock'))+2)+';catalogBlock',{d,sharedSides:()=>false})
+ const r=parse('21测试A1，前杠上体1件，下体2件，前杠上体改为3件，前杠下体取消')
+ assert.equal(r.items.length,1);assert.equal(r.items[0].q,3)
+ assert(related('测试车倒车镜','测试车后视镜'));assert(!related('前杠','后保险杠'))
+})
+test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>{
+ const port=32000+process.pid%15000
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,LOCAL:'1',LOCAL_AI:'0',PORT:String(port),TESTDB:':memory:'}})
+ t.after(()=>child.kill())
+ const [out]=await once(child.stdout,'data')
+ const key=out.toString().trim().split('#')[1]
+ assert.ok(key)
+ let d={rev:0}
+ async function post(op,fields={}){
+  const b={op,user:'synthetic-user',role:'爸爸',rev:d.rev,token:crypto.randomUUID(),...fields}
+  const r=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key},body:JSON.stringify(b)})
+  const n=await r.json();assert(!n.error,n.error);d=n
+ }
+ await post('catalog',{type:'c',name:'合成甲'})
+ await post('catalog',{type:'p',name:'测试件',price:2})
+ await post('backup')
+ const snapshot=d.snapshots[0]
+ const fields={client:d.c[0].id,lines:[{word:'别称',q:2,p:d.p[0].id,name:'测试件',price:2,ai:true,side:'',unit:'件'}]}
+ await post('new',{...fields,raw:'别称2件'})
+ assert.equal(d.entries.length,0);assert(!d.learning)
+ const confirm={...fields,verified:true,id:d.result,v:1,token:crypto.randomUUID()}
+ await post('confirm',confirm);await post('confirm',confirm)
+ assert.equal(d.learning.length,1);assert.equal(d.entries.length,1)
+ assert.equal(d.entries[0].amount,400)
+ const before=d.entries
+ await post('print',{id:confirm.id,v:2})
+ assert.deepEqual(d.entries,before);assert.equal(d.learning.length,1)
+ await post('review',{index:0,action:'撤销'})
+ assert.deepEqual(d.entries,before)
+ await post('restore',{snapshot})
+ assert.equal(d.learning.length,0);assert.equal(d.entries.length,0)
+})
+test('合成留出订单对照：同客户改数量、异客户、异年款',async()=>{
+ const js=readFileSync('index.html','utf8')
+ const part={id:'p',price:2,name:'21测试A1前灯'}
+ const d={p:[part]}
+ const cases=[['甲','21测试A1小灯3件'],['乙','21测试A1小灯3件'],['甲','22测试A1小灯3件']]
+ let client,raw,lines
+ const ctx={learning,d,$:id=>({value:id==='raw'?raw:client}),api:async(_,b)=>{lines=b.lines;return false},prod:()=>part,toast:assert.fail}
+ for(const name of ['rank','selectPart','bumperOrder','catalogBlock','createOrder']){
+ const start=js.indexOf((name==='createOrder'?'async ':'')+'function '+name+'(')
+ vm.runInNewContext(js.slice(start,js.indexOf(name==='selectPart'?'\n':'\n}',start)+1+(name==='selectPart'?0:1)),ctx)
+ }
+ for(const trained of [false,true]){
+ if(trained)for(let id=1;id<=5;id++)record(d,{id,client:'甲',raw:'21测试A1小灯1件',lines:[{word:'21测试A1小灯',p:'p'}]},'爸爸')
+ for([client,raw] of cases){
+ await ctx.createOrder()
+ assert.equal(lines.length,1);assert.equal(lines[0].q,3)
+ assert.equal(lines[0].p,trained&&client==='甲'&&raw.startsWith('21')?'p':undefined)
+ }
+ }
+})

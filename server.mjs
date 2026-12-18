@@ -1,3 +1,4 @@
+import './learning.js'
 import {blank,post,batch,catalog} from './ledger.mjs'
 import {suggest,enabled} from './ai.mjs'
 import {DatabaseSync} from 'node:sqlite'
@@ -22,6 +23,7 @@ function check(x,msg='资料不完整'){if(!x)throw Error(msg)}
 function apply(d,b){
  const {op,id,user,role}=b, now=Date.now()
  check(typeof user==='string'&&user.length>8&&['爸爸','妈妈'].includes(role))
+ if(op==='review')return learning.review(d,b)
  if(op==='catalog'){catalog(d,b);return}
  if(op==='entry'){post(d,b);return}
  if(op==='batch'){batch(d,b);return}
@@ -31,7 +33,7 @@ function apply(d,b){
  const old=db.prepare('SELECT data FROM snapshots WHERE id=?').get(b.snapshot)
  check(old,'未找到快照')
  const v=JSON.parse(old.data)
- Object.assign(d,v,{audit:d.audit,rev:d.rev});return
+ Object.assign(d,{learning:[]},v,{audit:d.audit,rev:d.rev});return
  }
  if(['new','save','confirm'].includes(op)){
  check(Array.isArray(b.lines)&&b.lines.length>0&&b.lines.length<=1000,'订单行数无效')
@@ -66,10 +68,8 @@ function apply(d,b){
  check(x.price!==null,'请先补全商品售价')
  line.cat=x.cat
  check(x.price===line.price&&x.name===line.name,'商品已更新，请重新选择')
- if(!line.ai&&line.word&&line.word!==x.name){
- d.mem=d.mem.filter(m=>m.c!==o.client||m.word!==line.word)
- d.mem.unshift({c:o.client,word:line.word,p:x.id})
- }}
+ }
+ if(b.verified===true)learning.record(d,o,role)
  if(o.nick&&!d.nick.some(n=>n.name===o.nick&&n.c===o.client))d.nick.unshift({name:o.nick,c:o.client})
  const amount=o.lines.reduce((n,x)=>n+Math.round(x.price*100)*x.q,0)
  check(amount>0,'合计须大于零')
@@ -87,6 +87,7 @@ const server=createServer(async(req,res)=>{
  const send=x=>res.end(JSON.stringify(x))
  try{
  const local=req.socket.remoteAddress==='127.0.0.1'
+ if(req.url==='/learning.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('learning.js'))}
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
  if(req.url==='/ai'&&req.headers['x-key']===key){
  if(req.method==='GET')return send({enabled})
@@ -109,9 +110,11 @@ const server=createServer(async(req,res)=>{
  if(!seen.has(b.token)){
  check(typeof b.token==='string'&&b.token.length>8,'操作编号无效')
  const temp=['lock','release','ask'].includes(b.op)
- if(['batch','backup','restore'].includes(b.op))check(local,'请在 Mac 的 127.0.0.1 页面操作')
- if(['batch','catalog','entry','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
+ if(['review','batch','backup','restore'].includes(b.op))check(local,'请在 Mac 的 127.0.0.1 页面操作')
+ if(['review','batch','catalog','entry','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
  const d=structuredClone(data);result=apply(d,b)
+ if(['catalog','batch'].includes(b.op)&&d.learning?.length&&JSON.stringify(d.p)!==JSON.stringify(data.p))
+ d.learning.push({action:'目录变更',role:b.role,at:Date.now()})
  if(!temp){
  if(['batch','backup','restore'].includes(b.op))snap()
  d.rev++
