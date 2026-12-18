@@ -69,7 +69,7 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
 test('合成留出订单对照：同客户改数量、异客户、异年款',async()=>{
  const js=readFileSync('index.html','utf8')
  const part={id:'p',price:2,name:'21测试A1前灯'}
- const d={p:[part]}
+ const d={p:[part],o:[]}
  const cases=[['甲','21测试A1小灯3件'],['乙','21测试A1小灯3件'],['甲','22测试A1小灯3件']]
  let client,raw,lines
  const ctx={learning,d,$:id=>({value:id==='raw'?raw:client}),api:async(_,b)=>{lines=b.lines;return false},prod:()=>part,toast:assert.fail}
@@ -85,4 +85,19 @@ test('合成留出订单对照：同客户改数量、异客户、异年款',asy
  assert.equal(lines[0].p,trained&&client==='甲'&&raw.startsWith('21')?'p':undefined)
  }
  }
+})
+test('历史按同客户已确认单去重，跨车型和规格不加权，俗称仅辅助排序',()=>{
+ const x={id:'a',name:'24款星辰A1水箱框架带纸箱'}
+ const o={client:'甲',lines:[{p:'a'},{p:'a'}],issued:100,status:1,id:1}
+ const d={o:[o,{...o,status:0},{...o,client:'乙'},{...o,status:2,issued:200,id:2}]}
+ const h=learning.history(d,'甲').get('a')
+ assert.deepEqual(h,{count:2,last:200,order:2})
+ assert.equal(learning.history(d,'丙').size,0)
+ const score=(q,h)=>learning.evidence(q,x,h).bonus
+ assert(score('A1龙门架',h)>score('A1龙门架'))
+ for(const q of ['B2龙门架','23款星辰A1龙门架','A1水箱架不带纸箱']){
+  assert(score(q,h)<0)
+  assert.equal(learning.evidence(q,x,h).label,'')
+ }
+ assert.equal(learning.lookup(d,'甲','龙门架',{word:'龙门架'}),undefined)
 })

@@ -60,5 +60,45 @@ globalThis.learning=(()=>{
   const concepts=[/龙门架|水箱框架|水箱架/,/叶子板|翼子板/,/引擎盖|机盖/,/前杠|前保险杠/,/后杠|后保险杠/,/倒车镜|后视镜/]
   return concepts.some(r=>r.test(a)&&r.test(b))
  }
- return {record,states,lookup,review,related}
+ // Local concept matching and purchase evidence never select a SKU.
+ function canonical(text){
+  return text.normalize('NFKC').toUpperCase().replace(/\s+/g,'')
+   .replace(/龙门架|水箱架/g,'水箱框架').replace(/引擎盖|发动机盖/g,'机盖')
+   .replace(/叶子板/g,'翼子板').replace(/保险杠/g,'杠').replace(/倒车镜/g,'后视镜')
+   .replace(/轮眉内衬|轮罩内衬/g,'轮内衬').replace(/上半截|上面那[个块]/g,'上体')
+   .replace(/下半截|下面那[个块]/g,'下体').replace(/(EU5|U5)P(?!LUS)/g,'$1PLUS')
+ }
+ function history(d,c){
+  const map=new Map()
+  if(!c)return map
+  for(const o of d.o){
+   if(o.client!==c||![1,2].includes(o.status))continue
+   for(const id of new Set(o.lines.map(l=>l.p))){
+    const h=map.get(id)||{count:0,last:0}
+    h.count++
+    if(o.issued>h.last){h.last=o.issued;h.order=o.id}
+    map.set(id,h)
+   }
+  }
+  return map
+ }
+ function evidence(word,x,h){
+  const a=canonical(word),b=canonical(x.name)
+  if(!a)return {bonus:0,label:''}
+  const models=t=>t.match(/[A-Z]+\d+[A-Z]*/g)||[]
+  const model=models(a),target=models(b)
+  const conflict=model.length&&!model.some(m=>target.includes(m))||
+   [/\d{2}款/,/\d+孔/,/高配|低配|顶配/,/前|后/,/上体|下体/,/电镀|银灰|高光黑/,/不带纸箱|带纸箱/].some(re=>{
+    const u=a.match(re),v=b.match(re)
+    return u&&v&&u[0]!==v[0]
+   })
+  if(conflict)return {bonus:-100,label:''}
+  const parts=/水箱框架|机盖|翼子板|后视镜|轮内衬|大灯|中网|日行灯|雾灯|前杠|后杠|雷达支架|亮条|格栅|尾灯/
+  const part=a.match(parts)?.[0]
+  const similar=!!part&&b.includes(part)
+  const match=b.includes(a)||similar
+  const label=h?'此客户买过 '+h.count+' 单'+(h.order?' · 最近单号 '+h.order:''):''
+  return {bonus:(similar?40:0)+(b===a?80:0)+(match&&model.length?20:0)+(match&&h?Math.min(8,h.count*2):0),label}
+ }
+ return {record,states,lookup,review,related,history,evidence}
 })()

@@ -157,7 +157,7 @@ button{-webkit-user-select:none;user-select:none}
 <script>
 // An already running V0.4 server can still serve this HTML until restarted.
 const learningReady=!!globalThis.learning
-globalThis.learning??={related:()=>false,lookup:()=>undefined,states:()=>[]}
+globalThis.learning??={history:()=>new Map(),evidence:()=>({bonus:0}),related:()=>false,lookup:()=>undefined,states:()=>[]}
 const $=id=>document.getElementById(id), app=$('app'),box=$('box'),uid=()=>crypto.getRandomValues(new Uint32Array(4)).join('-'),user=uid(),key=location.hash.slice(1)
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const money=x=>x==null?'待补价':'¥'+x.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -556,15 +556,17 @@ function preview(el){if(el.files[0]){$('preview').src=URL.createObjectURL(el.fil
 function options(id){return '<option value="">请选择客户</option>'+d.c.map(c=>'<option value="'+c.id+'" '+(id===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')}
 function recommend(){const n=$('nick').value.trim(),a=d.nick.filter(x=>x.name===n);$('client').value=a.length===1?a[0].c:a.length?'':d.c.find(x=>x.name===n)?.id||''}
 function rank(word,c,mem){
+ const purchases=learning.history(d,c)
  const norm=s=>s.replace(/龙门架|水箱架/g,'水箱框架').replace(/发动机盖|机盖/g,'发动机盖').replace(/叶子板/g,'翼子板').replace(/前杠/g,'前保险杠').replace(/后杠/g,'后保险杠').replace(/新款/g,'新').replace(/老款/g,'老').replace(/款/g,'')
  const w=norm(word).replace(/\s/g,'')
  return d.p.map(x=>{
  const n=norm(x.name).replace(/\s/g,''),alias=(x.alias||'').split(/[,，;；、]/).filter(Boolean).some(a=>norm(a.trim())===w),score=[...w].filter(t=>n.includes(t)).length
- return {...x,match:n===w||alias,score:score+(learning.related(word,x.name)?40:0)+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
+ const evidence=learning.evidence(word,x,purchases.get(x.id))
+ return {...x,historyLabel:evidence.label,match:n===w||alias,score:score+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
  }).sort((a,b)=>b.score-a.score)
 }
 function selectPart(l,x){Object.assign(l,{p:x.id,price:x.price,name:x.name,cat:x.cat})}
-function aiCandidates(word,side){
+function aiCandidates(word,side,purchases){
  const norm=s=>s.normalize('NFKC').replace(/保险杠/g,'杠').replace(/[\s()、-]/g,'').toLowerCase()
  const w=norm(word)
  if(!w)return []
@@ -572,7 +574,7 @@ function aiCandidates(word,side){
  return d.p.map(x=>{
  const name=norm(x.name)
  const exact=[x.code,...(x.alias||'').split(/[,，;；、]/)].some(v=>v&&norm(v)===w)
- const score=(learning.related(word,x.name)?40:0)+(exact?300:name.includes(w)?100:0)+[...w].filter(t=>name.includes(t)).length
+ const score=learning.evidence(word,x,purchases.get(x.id)).bonus+(exact?300:name.includes(w)?100:0)+[...w].filter(t=>name.includes(t)).length
  return {x,score}
  }).filter(({x,score})=>score>=w.length&&!opposite?.test(x.name))
  .sort((a,b)=>b.score-a.score).slice(0,12)
@@ -686,13 +688,14 @@ async function previewAI(button){
  const {items,error}=result
  if(!panel.isConnected||panel.dataset.stale)return
  if(error||!items?.length){panel.textContent=error||result.notes?.join(' · ')||'未识别到有效配件，请修改原文或使用规则识别';return}
+ const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
  form.innerHTML='<p class="note">'+(result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已逐项核对两次识别的差异</label></p>':'')+items.map(precise=>{
  const {word,side,q,unit}=precise
  const suggested=prod(precise.product)
  const m=learning.lookup(d,previewClient,raw,{word,side,unit})
  const auto=(!m||!m.blocked&&m.p===(result.catalogAI?suggested?.id:precise.candidates?.[0]?.x.id))&&(result.catalogAI?!precise.conflict&&!!suggested&&suggested.price!==null&&(!side||sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R')):precise.auto)
- let candidates=precise.candidates??aiCandidates(word,side)
+ let candidates=precise.candidates??aiCandidates(word,side,purchases)
  if(result.catalogAI){
  const list=[suggested,prod(precise.alternative),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
@@ -702,15 +705,20 @@ async function previewAI(button){
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
  return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
- <select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&(!result.catalogAI||x.id===suggested.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
+ <small data-purchase></small><select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&(!result.catalogAI||x.id===suggested.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
  <div class="row"><select aria-label="方向">${['','左','右'].map(v=>`<option value="${v}" ${side===v?'selected':''}>${v||'方向未指定'}</option>`).join('')}</select>
  <input aria-label="数量" type="number" inputmode="numeric" min="1" max="9999" required placeholder="数量" style="width:90px" value="${q||''}">
- <input aria-label="单位" maxlength="8" style="width:74px" placeholder="单位" value="${esc(unit)}">
+ <input aria-label="单位" ${precise.checkPack?'required pattern=".*\\S.*"':''} maxlength="8"  style="width:74px" placeholder="单位" value="${esc(unit)}">
  <button type="button" onclick="this.closest('.line').remove()">移除</button></div></div>`
  }).join('')+'<p><button type="submit" class="blue wide">核对后生成草稿</button></p>'
  for(const row of form.querySelectorAll('.line')){
- row.querySelector('select').onchange=()=>syncPreviewSide(row)
+ const select=row.querySelector('select')
+ select.onchange=()=>{
  syncPreviewSide(row)
+ const x=prod(select.value)
+ row.querySelector('[data-purchase]').textContent=x?learning.evidence(row.querySelector('b').textContent,x,purchases.get(x.id)).label:''
+ }
+ select.onchange()
  }
  form.onsubmit=async e=>{
  e.preventDefault()
@@ -891,7 +899,7 @@ function pick(i){
 }
 function choices(i){
  const q=$('search').value.trim(),word=ord().lines[i]?.word||''
- $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':d.o.some(o=>o.status&&o.client===ord().client&&o.lines.some(l=>l.p===x.id))?'此客户买过 · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')).join('')||'没有找到配件'
+ $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')).join('')||'没有找到配件'
 }
 function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1});if(lines[i].ai&&lines[i].p!==id){
  const paired=sharedSides(prod(id).name)

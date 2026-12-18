@@ -52,3 +52,9 @@ test('第二次调用失败不会静默通过',async t=>{
 test('异常重复空行拒绝展示',()=>{
  assert.throws(()=>review(Array(8).fill({...row,id:0,q:0}),products))
 })
+test('含套装说明的商品疑似拆套换算时清空数量和单位',()=>{
+ const r=review([{...row,id:1,q:8,side:''}],[{id:'test',name:'模拟支架（1套4只）'}],'模拟支架2套')
+ assert.equal(r.items[0].q,0)
+ assert.equal(r.items[0].unit,'')
+ assert.match(r.notes[0],/包装/)
+})
