@@ -25,3 +25,6 @@
 !/learning.test.mjs
 
 !/evaluate.mjs
+
+!/safety.mjs
+!/safety.test.mjs

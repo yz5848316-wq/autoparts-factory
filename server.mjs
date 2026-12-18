@@ -1,7 +1,7 @@
 import './learning.js'
-import {blank,post,batch,catalog} from './ledger.mjs'
+import {post,batch,catalog} from './ledger.mjs'
 import {suggest,enabled} from './ai.mjs'
-import {DatabaseSync} from 'node:sqlite'
+import {openBook} from './safety.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {randomBytes} from 'node:crypto'
@@ -9,12 +9,16 @@ import {networkInterfaces} from 'node:os'
 import {execFile} from 'node:child_process'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
-const db=new DatabaseSync(process.env.TESTDB||'试用.sqlite'),key=randomBytes(16).toString('hex'), port=Number(process.env.PORT||8766)
-db.exec('CREATE TABLE IF NOT EXISTS store(id INTEGER PRIMARY KEY,data TEXT)')
-const save=db.prepare('INSERT OR REPLACE INTO store VALUES(1,?)')
-let data=JSON.parse(db.prepare('SELECT data FROM store').get()?.data||'null')||blank()
-save.run(JSON.stringify(data))
-db.exec('CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY,data TEXT)')
+const alarm='安全告警：账套或独立备份异常，已停止写入，请核对路径、完整性及磁盘空间'
+let book, stopped=false
+try{book=openBook(process.env.TESTDB??'试用.sqlite',process.env.BACKUP_DIR)}
+catch{console.error(alarm);process.exit(1)}
+const {db}=book,key=randomBytes(16).toString('hex'),port=Number(process.env.PORT||8766)
+let data=book.data
+function protect(fn){
+ try{return fn()}catch{stopped=true;console.error(alarm);throw Error(alarm)}
+}
+const save=db.prepare('UPDATE store SET data=? WHERE id=1')
 const snapshots=()=>db.prepare('SELECT id FROM snapshots ORDER BY id DESC LIMIT 25').all().map(x=>x.id)
 function snap(){db.prepare('INSERT INTO snapshots VALUES(?,?)').run(Date.now(),JSON.stringify(data))}
 let stamp=0
@@ -103,6 +107,7 @@ const server=createServer(async(req,res)=>{
  check(req.url==='/api'&&req.headers['x-key']===key,'连接码已失效，请从 Mac 重新打开链接')
  let raw='';req.setEncoding('utf8')
  for await(const s of req){raw+=s;check(raw.length<12000000)}
+ check(!stopped,alarm)
  for(const id in locks)if(locks[id].end<Date.now()){delete locks[id];stamp++}
  let result
  if(req.method==='POST'){
@@ -116,16 +121,25 @@ const server=createServer(async(req,res)=>{
  if(['catalog','batch'].includes(b.op)&&d.learning?.length&&JSON.stringify(d.p)!==JSON.stringify(data.p))
  d.learning.push({action:'目录变更',role:b.role,at:Date.now()})
  if(!temp){
- if(['batch','backup','restore'].includes(b.op))snap()
  d.rev++
  d.audit.unshift({at:Date.now(),op:b.op,role:b.role,info:String(b.rows?.length||b.name||b.ref||b.snapshot||b.id||result||'').slice(0,100)})
  }
  stamp++
- if(!temp)save.run(JSON.stringify(d))
+ if(!temp)protect(()=>{
+  book.guard(true)
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   book.guard()
+   if(['batch','backup','restore'].includes(b.op))snap()
+   check(save.run(JSON.stringify(d)).changes===1)
+   db.exec('COMMIT')
+  }catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e}
+  book.saved()
+ })
  data=d;seen.add(b.token)
  }}
  if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true})
- send({...data,aiEnabled:enabled,locks,result,stamp,local,snapshots:local?snapshots():[]})
+ send({...data,aiEnabled:enabled,locks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 })
 server.on('error',e=>{console.error('启动失败',e.message);process.exit(1)})
