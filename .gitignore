@@ -28,3 +28,7 @@
 
 !/safety.mjs
 !/safety.test.mjs
+
+!/auth.mjs
+!/account.html
+!/auth.test.mjs

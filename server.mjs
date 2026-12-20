@@ -4,7 +4,8 @@ import {suggest,enabled} from './ai.mjs'
 import {openBook} from './safety.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
-import {randomBytes} from 'node:crypto'
+import {accounts} from './auth.mjs'
+import {createServer as secureServer} from 'node:https'
 import {networkInterfaces} from 'node:os'
 import {execFile} from 'node:child_process'
 process.chdir(import.meta.dirname)
@@ -13,7 +14,13 @@ const alarm='安全告警：账套或独立备份异常，已停止写入，请�
 let book, stopped=false
 try{book=openBook(process.env.TESTDB??'试用.sqlite',process.env.BACKUP_DIR)}
 catch{console.error(alarm);process.exit(1)}
-const {db}=book,key=randomBytes(16).toString('hex'),port=Number(process.env.PORT||8766)
+const {db}=book,port=Number(process.env.PORT||8766)
+const tls=process.env.TLS_CERT&&process.env.TLS_KEY
+const setup=process.argv.includes('--setup')
+const loopback=setup||!!process.env.LOCAL||!tls
+let auth
+try{auth=accounts(process.env.TESTDB??'试用.sqlite',setup,port,!!tls)}
+catch{console.error('账号库不可用。仅首次初始化可使用 --setup，已有账号请核对文件。');process.exit(1)}
 let data=book.data
 function protect(fn){
  try{return fn()}catch{stopped=true;console.error(alarm);throw Error(alarm)}
@@ -26,7 +33,7 @@ const locks=Object.create(null),seen=new Set()
 function check(x,msg='资料不完整'){if(!x)throw Error(msg)}
 function apply(d,b){
  const {op,id,user,role}=b, now=Date.now()
- check(typeof user==='string'&&user.length>8&&['爸爸','妈妈'].includes(role))
+ check(typeof user==='string'&&user.length>8&&role)
  if(op==='review')return learning.review(d,b)
  if(op==='catalog'){catalog(d,b);return}
  if(op==='entry'){post(d,b);return}
@@ -49,7 +56,7 @@ function apply(d,b){
  }
  if(op==='new'){
  check(b.raw?.trim()&&b.raw.length<=3000&&Array.isArray(b.lines)&&b.lines.length)
- const order={id:(d.o[0]?.id||0)+1,client:b.client||'',raw:b.raw,nick:b.nick||'',lines:b.lines,status:0,v:1,time:now,role}
+ const order={owner:role,id:(d.o[0]?.id||0)+1,client:b.client||'',raw:b.raw,nick:b.nick||'',lines:b.lines,status:0,v:1,time:now,role}
  d.o.unshift(order);locks[order.id]={user,role,end:now+45000};return order.id
  }
  const o=d.o.find(x=>x.id===id);check(o,'找不到订单')
@@ -83,35 +90,64 @@ function apply(d,b){
  }}
  o.time=now;o.v++
 }
-const server=createServer(async(req,res)=>{
+const handler=async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'")
  res.setHeader('Cache-Control','no-store')
  const send=x=>res.end(JSON.stringify(x))
  try{
- const local=req.socket.remoteAddress==='127.0.0.1'
+ const host=req.headers.host
+ if(!tls)check(host==='127.0.0.1:'+port||host==='localhost:'+port,'请从本机地址打开')
+ if(req.headers.origin)check(req.headers.origin===(tls?'https':'http')+'://'+host,'来源不匹配')
+ const session=auth.read(req)
+ if(req.method==='POST'&&req.url==='/auth'){
+  check(req.headers['x-factory']==='1')
+  let body='';req.setEncoding('utf8')
+  for await(const part of req){body+=part;check(body.length<4096)}
+  let fields
+  try{fields=JSON.parse(body)}catch{return send({error:'请求格式错误'})}
+  return send(auth.action(req,res,fields))
+ }
+ const admin=session?.level==='管理员', clerk=session?.level==='开单员'
+ const local=admin&&req.socket.remoteAddress==='127.0.0.1'
+ if(req.method==='GET'&&['/','/account'].includes(req.url)){
+  res.setHeader('Content-Type','text/html;charset=utf-8')
+  if(!session||req.url==='/account')return res.end(readFileSync('account.html'))
+  return res.end(readFileSync('index.html','utf8').replace('/*ACCOUNT*/null',JSON.stringify({name:session.name,id:session.id,level:session.level})))
+ }
+ if(!session){res.statusCode=401;return send({error:'请重新登录'})}
  if(req.url==='/learning.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('learning.js'))}
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
- if(req.url==='/ai'&&req.headers['x-key']===key){
+ check(req.headers['x-key']===session.id,'账号已切换，请刷新页面')
+ if(req.url==='/ai'){
  if(req.method==='GET')return send({enabled})
  check(req.method==='POST'&&enabled,'本机未开启 AI')
  let body='';req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;check(body.length<=8000,'请缩短订单')}
  const snapshot=data.p
  const result=await suggest(JSON.parse(body).input,snapshot)
+ check(auth.read(req)?.id===session.id)
  check(JSON.stringify(snapshot)===JSON.stringify(data.p),'商品档案已变化，请重新识别')
  return send({...result,catalogAI:true})
  }
- if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(readFileSync('index.html'))}
- check(req.url==='/api'&&req.headers['x-key']===key,'连接码已失效，请从 Mac 重新打开链接')
+ check(req.url==='/api'&&['GET','POST'].includes(req.method))
  let raw='';req.setEncoding('utf8')
  for await(const s of req){raw+=s;check(raw.length<12000000)}
+ check(auth.read(req)?.id===session.id,'登录已失效')
+ auth.touch(req,res,session)
  check(!stopped,alarm)
  for(const id in locks)if(locks[id].end<Date.now()){delete locks[id];stamp++}
  let result
  if(req.method==='POST'){
  const b=JSON.parse(raw)
+ b.role=session.name
+ if(clerk){
+  b.verified=false
+  check(['new','lock','ask','release','save','confirm','print'].includes(b.op),'开单员仅可开单和打印')
+  check(b.op==='new'||data.o.some(o=>o.id===b.id&&o.owner===session.name),'无权操作该订单')
+ }
+ if(b.op==='restore'){check(local);auth.verify(req,session.name,b.password)}
  if(!seen.has(b.token)){
  check(typeof b.token==='string'&&b.token.length>8,'操作编号无效')
  const temp=['lock','release','ask'].includes(b.op)
@@ -138,15 +174,19 @@ const server=createServer(async(req,res)=>{
  })
  data=d;seen.add(b.token)
  }}
- if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true})
- send({...data,aiEnabled:enabled,locks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ const notice=auth.notice(session)
+ if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice})
+ const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
+ const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
+ send({...visible,notice,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
-})
+}
+const server=tls?secureServer({key:readFileSync(process.env.TLS_KEY),cert:readFileSync(process.env.TLS_CERT)},handler):createServer(handler)
 server.on('error',e=>{console.error('启动失败',e.message);process.exit(1)})
-server.listen(port,process.env.LOCAL?'127.0.0.1':'0.0.0.0',()=>{
- const link=ip=>'http://'+ip+':'+port+'/#'+key
+server.listen(port,loopback?'127.0.0.1':'0.0.0.0',()=>{
+ const link=ip=>(tls?'https':'http')+'://'+ip+':'+port+'/'
  console.log('电脑',link('127.0.0.1'))
- if(!process.env.LOCAL)for(const [name,list] of Object.entries(networkInterfaces()))for(const a of list)
+ if(!loopback)for(const [name,list] of Object.entries(networkInterfaces()))for(const a of list)
  if(name.startsWith('en')&&a.family==='IPv4'&&!a.internal)console.log('同一 Wi-Fi 手机',link(a.address))
  if(process.argv.includes('--open'))execFile('open',[link('127.0.0.1')])
 })

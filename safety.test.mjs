@@ -40,12 +40,17 @@ test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:
   post(d,{party,kind,amount,date:'2026-12-18'})
  db.prepare('UPDATE store SET data=?').run(JSON.stringify(d))
  db.close()
- const server=spawn(process.execPath,['server.mjs'],{env})
+ const server=spawn(process.execPath,['server.mjs','--setup'],{env})
  t.after(()=>server.kill())
- const [out]=await once(server.stdout,'data')
- const key=String(out).trim().split('#')[1]
+ await once(server.stdout,'data')
+ const password=crypto.randomUUID()
+ const auth=body=>fetch('http://127.0.0.1:'+port+'/auth',{method:'POST',headers:{'x-factory':'1'},body:JSON.stringify({name:'合成管理',...body})})
+ await auth({action:'init',next:password})
+ const cookie=(await auth({action:'login',password})).headers.get('set-cookie').split(';')[0]
+ const status=await fetch('http://127.0.0.1:'+port+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action:'status'})})
+ const key=(await status.json()).id
  async function save(){
-  const res=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key},body:JSON.stringify({op:'backup',user:'synthetic-user',role:'爸爸',token:crypto.randomUUID()})})
+  const res=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key,cookie},body:JSON.stringify({op:'backup',user:'synthetic-user',role:'爸爸',token:crypto.randomUUID()})})
   return res.json()
  }
  assert.equal((await save()).rev,1)

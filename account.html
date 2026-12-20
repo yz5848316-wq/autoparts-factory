@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>汽配工厂 · 账号与设备</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5fa;color:#162b46;font:16px/1.6 system-ui;margin:0}main{margin:5vh auto;padding:16px;max-width:780px}section{padding:24px;background:white;border-radius:18px;margin:14px 0;border:1px solid #dae4ef}h1,h2{margin:0 0 12px}h2{font-size:19px}small,p{color:#526b86;overflow-wrap:anywhere}button,input,select,a{font:inherit;border:1px solid #d0dce8;border-radius:10px;padding:10px;margin:5px 0;background:white;color:#195697;text-decoration:none;cursor:pointer}input:not([type=checkbox]),select,form button{width:100%}form button{background:#175baf;color:white;margin-top:14px}article{border-top:1px solid #dae4ef;padding:12px 0}#error{position:sticky;top:0;color:#a33420;background:#fff3eb}#error:not(:empty){padding:12px}label{display:block;margin-top:12px}b{color:#195697}
+</style>
+<main><b>汽配工厂　/　账号安全</b><div role="alert" id="error"></div><div id="view"></div></main>
+<script>
+const view=document.querySelector('#view'),err=document.querySelector('#error')
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const date=t=>new Date(t).toLocaleString()
+const nameField='<label>账号<input required name="name" autocomplete="username" maxlength="20"></label>'
+const password='<label>当前密码<input required type="password" name="password" autocomplete="current-password"></label>'
+const next='<label>新密码<input required type="password" name="next" minlength="12" maxlength="128" autocomplete="new-password" placeholder="至少 12 个字符"></label><label>再次输入新密码<input required type="password" name="repeat" autocomplete="new-password"></label>'
+const form=(a,body,label)=>'<form data-action="'+a+'">'+body+'<button>'+label+'</button></form>'
+const button=(a,value,text)=>'<button data-action="'+a+'" data-value="'+esc(value)+'">'+text+'</button>'
+async function run(action,fields={}){
+ err.textContent=''
+ try{
+  const res=await fetch('/auth',{method:'POST',headers:{'X-Factory':'1'},body:JSON.stringify({action,...fields})})
+  const d=await res.json()
+  if(d.error)throw Error(d.error)
+  if(action!=='status'){
+   if(action==='login'||action==='logout'||action==='password')return location.replace('/')
+   return location.reload()
+  }
+  if(!d.name){
+   document.querySelector('main').style.maxWidth='460px'
+   view.innerHTML='<section><h1>'+(d.setup?'创建首位管理员':'登录工作台')+'</h1>'+(d.setup?form('init',nameField+next,'创建管理员'):form('login',nameField+password.replace('当前密码','密码')+'<label><input type="checkbox" name="trust"> 信任此设备，90 天未使用后重新登录</label><small>公用电脑请勿勾选，使用完请退出。</small>','登录'))+'</section>'
+   return
+  }
+  view.innerHTML='<section><h1>'+esc(d.name)+' · '+d.level+'</h1><a href="/">返回工作台</a> '+button('logout','','退出当前设备')+' '+button('all',d.name,'退出我的所有设备')+'</section>'+
+  '<section><h2>登录设备</h2>'+d.devices.map(x=>'<article><b>'+esc(x.name)+(x.id===d.id?' · 此设备':'')+(x.trusted?' · 已信任':'')+'</b><br><small>'+esc(x.device)+'<br>登录 '+date(x.started)+' · 最近使用 '+date(x.seen)+'</small><br>'+button('revoke',x.id,'退出此设备')+'</article>').join('')+'</section>'+
+  (d.users.length?'<section><h2>账号管理</h2>'+d.users.map(u=>'<article>'+esc(u.name)+' · '+u.level+(u.disabled?' · 已停用':'')+' '+(u.name===d.name?'':button('all',u.name,'退出全部设备')+' '+button(u.disabled?'enable':'disable',u.name,u.disabled?'启用':'停用'))+'</article>').join('')+'<details><summary>添加账号</summary>'+form('create',nameField+'<label>岗位<select name="level"><option>开单员</option><option>经营</option><option>管理员</option></select></label><small>开单员可看统一售价和客户，确认本人订单记账、打印。经营可确认记账、打印和对账。管理员另可管理账号及本机恢复。</small>'+next+password.replace('当前密码','你的管理员密码'),'创建账号')+'</details></section>':'')+
+  '<section><details><summary>修改密码并退出所有设备</summary>'+form('password',password+next,'确认修改')+'</details></section>'+
+  '<section><h2>近期登录与安全记录</h2>'+d.events.map(x=>'<article>'+esc(x.name)+' · '+esc(x.action)+' · '+date(x.at)+'<br><small>'+esc(x.detail)+'</small></article>').join('')+'</section>'
+ }catch(e){err.textContent=e.message;scrollTo(0,0)}
+}
+view.onsubmit=e=>{
+ e.preventDefault()
+ const fields=Object.fromEntries(new FormData(e.target))
+ if(fields.next!==fields.repeat){err.textContent='两次输入的密码不一致';scrollTo(0,0);return}
+ delete fields.repeat
+ run(e.target.dataset.action,fields)
+}
+view.onclick=e=>{
+ const {action,value}=e.target.dataset
+ if(!action||!value&&action!=='logout')return
+ if(!confirm('确定'+e.target.textContent+'？'))return
+ if(['enable','disable'].includes(action)){
+  const formNode=document.createElement('div')
+  formNode.innerHTML=form(action,'<input type="hidden" name="name" value="'+esc(value)+'">'+password,'确认'+e.target.textContent)
+  e.target.replaceWith(formNode)
+ }else run(action,action==='revoke'?{id:value}:{name:value})
+}
+run('status')
+</script></html>

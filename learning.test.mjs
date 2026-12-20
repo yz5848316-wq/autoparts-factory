@@ -36,15 +36,19 @@ test('整单处理改量和取消，同义词检索',()=>{
 })
 test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>{
  const port=32000+process.pid%15000
- const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,LOCAL:'1',LOCAL_AI:'0',PORT:String(port),TESTDB:':memory:'}})
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',LOCAL_AI:'0',PORT:String(port),TESTDB:':memory:'}})
  t.after(()=>child.kill())
- const [out]=await once(child.stdout,'data')
- const key=out.toString().trim().split('#')[1]
- assert.ok(key)
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ const auth=body=>fetch('http://127.0.0.1:'+port+'/auth',{method:'POST',headers:{'x-factory':'1'},body:JSON.stringify({name:'合成管理',...body})})
+ await auth({action:'init',next:password})
+ const cookie=(await auth({action:'login',password})).headers.get('set-cookie').split(';')[0]
+ const status=await fetch('http://127.0.0.1:'+port+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action:'status'})})
+ const key=(await status.json()).id
  let d={rev:0}
  async function post(op,fields={}){
   const b={op,user:'synthetic-user',role:'爸爸',rev:d.rev,token:crypto.randomUUID(),...fields}
-  const r=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key},body:JSON.stringify(b)})
+  const r=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key,cookie},body:JSON.stringify(b)})
   const n=await r.json();assert(!n.error,n.error);d=n
  }
  await post('catalog',{type:'c',name:'合成甲'})
@@ -63,7 +67,7 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
  assert.deepEqual(d.entries,before);assert.equal(d.learning.length,1)
  await post('review',{index:0,action:'撤销'})
  assert.deepEqual(d.entries,before)
- await post('restore',{snapshot})
+ await post('restore',{snapshot,password})
  assert.equal(d.learning.length,0);assert.equal(d.entries.length,0)
 })
 test('合成留出订单对照：同客户改数量、异客户、异年款',async()=>{

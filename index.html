@@ -158,7 +158,8 @@ button{-webkit-user-select:none;user-select:none}
 // An already running V0.4 server can still serve this HTML until restarted.
 const learningReady=!!globalThis.learning
 globalThis.learning??={history:()=>new Map(),evidence:()=>({bonus:0}),related:()=>false,lookup:()=>undefined,states:()=>[]}
-const $=id=>document.getElementById(id), app=$('app'),box=$('box'),uid=()=>crypto.getRandomValues(new Uint32Array(4)).join('-'),user=uid(),key=location.hash.slice(1)
+const identity=/*ACCOUNT*/null,clerk=identity?.level==='开单员'
+const $=id=>document.getElementById(id), app=$('app'),box=$('box'),uid=()=>crypto.getRandomValues(new Uint32Array(4)).join('-'),user=uid(),key=identity?.id||location.hash.slice(1)
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const money=x=>x==null?'待补价':'¥'+x.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
 let d,page='总览',current=0,filter=-1,query='',busy=false,timer,mode=false,photo='',last=0
@@ -172,7 +173,10 @@ async function api(op='',fields={}){
  busy=true
  try{
  let r=await fetch('/api',{method:op?'POST':'GET',headers:{'x-key':key,'x-stamp':String(d?.stamp)},body:op?JSON.stringify({rev:d?.rev,id:current,v:ord()?.v,user,role:role.value,token:uid(),op,...fields}):undefined,signal:AbortSignal.timeout?.(40000)})
+ if(identity&&r.status===401){location.replace('/');return false}
  let n=await r.json()
+ if(identity&&n.error?.includes('账号已切换')){location.reload();return false}
+ if(n.notice&&n.notice!==lastNotice){lastNotice=n.notice;toast('有新的设备登录，请在账号中核对')}
  if(n.error){if(!d)app.innerHTML='<section><h2>已连到 Mac</h2>'+esc(n.error)+'</section>';toast(n.error);return false}
  $('online').textContent='● 已连接'
  if(n.same)return true
@@ -207,6 +211,10 @@ const icon=i=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" strok
 const names=['总览','开单','订单','往来','对账','商品','客户','学习中心','供应商','资料'],labels=['经营总览','开单工作台','销售订单','往来账本','年度对账','商品档案','客户档案','学习中心','供应商档案','资料与备份']
 function navItem(i,short=false){return btn(icon(i)+(short?names[i]:labels[i]),"closeBox();go('"+names[i]+"')",(page===names[i]?'sel ':'')+(!short?'extra':'mobile'))}
 function navigation(){
+ if(clerk){
+  $('nav').innerHTML='<div class="brand">开单员</div>'+[1,2].map(i=>navItem(i)+navItem(i,true)).join('')
+  return
+ }
  $('nav').innerHTML='<div class="brand">'+icon(8)+'汽配工厂</div>'+names.map((n,i)=>({0:'<small>工作台</small>',3:'<small>财务往来</small>',5:'<small>基础资料</small>'}[i]||'')+navItem(i)).join('')+[0,1,2,4].map(i=>navItem(i,true)).join('')+btn(icon(0)+'更多','more()','mobile')
 }
 function more(){side=-1;onlyDiff=false;modal([8,9,3,5,6,7].map(i=>navItem(i).replace('extra','choose')).join(''))}
@@ -346,7 +354,15 @@ function files(){
 async function backup(){if(await api('backup')){files();toast('已保存本地快照')}}
 async function restore(){
  const snapshot=Number($('snap').value)
- if(snapshot&&confirm('确定以所选快照替换整个试用账套？当前数据也会先备份。')&&await api('restore',{snapshot})){files();toast('已恢复，请其他设备刷新页面')}
+ if(!snapshot||!confirm('确定以所选快照替换整个试用账套？当前数据也会先备份。'))return
+ if(!identity){if(await api('restore',{snapshot}))files();return}
+ modal('<h2>恢复前验证管理员身份</h2><form id="verifyRestore"><input type="password" required autocomplete="current-password" placeholder="管理员密码"><button class="blue">确认恢复</button></form>')
+ $('verifyRestore').onsubmit=async e=>{
+  e.preventDefault()
+  const password=e.target.elements[0].value
+  closeBox()
+  if(await api('restore',{snapshot,password})){files();toast('已恢复，请其他设备刷新页面')}
+ }
 }
 async function loadTable(el){
  workbook=null;table=[];pending=null;$('chooseSheet').innerHTML='';mapping()
@@ -908,7 +924,7 @@ function choose(i,id){if(prod(id).price===null)return toast('请先在商品档�
 }selectPart(lines[i],prod(id));closeBox();save({lines})}
 function confirmOrder(){
  const o=ord()
- modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。</small>'+(learningReady?'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
+ modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。</small>'+(learningReady&&!clerk?'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
 }
 async function submitOrder(){const o=ord();if(await api('confirm',{verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
 async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
@@ -948,6 +964,18 @@ async function record(type,id,remove){
  if(remove&&!confirm('确认删除这条档案？'))return
  if(await api('catalog',{type,id,remove,name:$('itemName').value.trim(),code:$('code').value,cat:$('cat')?.value,alias:$('alias')?.value,price:$('price')?.value?Number($('price').value):null})){closeBox();render()}
 }
+let lastNotice=0
+if(identity){
+ role.replaceChildren(new Option(identity.name,identity.name))
+ role.hidden=true
+ const manage=document.createElement('button')
+ manage.textContent=identity.name+' · 账号'
+ manage.onclick=()=>{if(!current||confirm('请确认草稿已保存，再进入账号管理。'))location.assign('/account')}
+ role.after(manage)
+ document.querySelector('header .badge').textContent='V0.7 试用'
+ if(clerk)page='开单'
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+}
 if(!key){
  $('online').textContent='已连到 Mac'
  app.innerHTML='<section><h2>手机已连到 Mac</h2><p>局域网连接正常。请扫描 Mac 上的完整二维码，或粘贴带 # 的完整链接。</p><input class="wide" id="access" placeholder="粘贴完整链接或连接码"><p><button class="blue" id="join">进入配件台</button></p></section>'
@@ -956,7 +984,7 @@ if(!key){
 api()
 setInterval(async()=>{
  if(busy)return
- if(mine()&&Date.now()-last<240000&&lock().end-Date.now()<23000){if(await api('lock'))return}
+ if(d&&mine()&&Date.now()-last<240000&&lock().end-Date.now()<23000){if(await api('lock'))return}
  await api()
 },1500)
 }
