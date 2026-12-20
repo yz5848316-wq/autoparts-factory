@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite'
-import {unlinkSync,openSync,readSync,closeSync,lstatSync,readFileSync,writeFileSync,copyFileSync,constants,existsSync} from 'node:fs'
+import {chmodSync,mkdtempSync,rmSync,unlinkSync,openSync,readSync,closeSync,lstatSync,readFileSync,writeFileSync,copyFileSync,constants,existsSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {resolve,join} from 'node:path'
+import {resolve,join,dirname} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {generate} from './vault.mjs'
 import {archive,readArchive,manualBackup} from './archive.mjs'
@@ -55,6 +55,37 @@ function digest(path){
   return hash.digest('hex')
  }finally{closeSync(fd)}
 }
+// 仅接受停止服务后保留下来的可信 SQLite 回滚日志副本。
+// 不打开源数据库，避免在原件上触发 SQLite 自动回滚。
+function rescue(source,target){
+ requireValid(source.endsWith('.sqlite'))
+ unused(target)
+ const files=[source,source+'-journal']
+ const stable=()=>{
+  requireValid(!existsSync(source+'-wal')&&!existsSync(source+'-shm'))
+  return files.map(identity).join('|')
+ }
+ const before=stable()
+ const dir=mkdtempSync(join(dirname(resolve(target)),'.recovery-'))
+ const tmp=join(dir,'book.sqlite')
+ try{
+  for(const [i,name] of files.entries()){
+   const dest=i===0?tmp:tmp+'-journal'
+   copyFileSync(name,dest,constants.COPYFILE_EXCL)
+   chmodSync(dest,0o600)
+   requireValid(digest(name)===digest(dest))
+  }
+  requireValid(stable()===before)
+  const db=new DatabaseSync(pathToFileURL(tmp).href+'?mode=rw')
+  try{inspect(db)}finally{db.close()}
+  requireValid(!existsSync(tmp+'-journal')&&stable()===before)
+  verify(tmp)
+  unused(target)
+  copyFileSync(tmp,target,constants.COPYFILE_EXCL)
+  requireValid(digest(tmp)===digest(target))
+  verify(target)
+ }finally{rmSync(dir,{recursive:true,force:true})}
+}
 export function openBook(name,dir){
  const memory=name===':memory:',path=resolve(name)
  if(memory){
@@ -97,6 +128,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    initialize(db)
    db.close()
    verify(source)
+  }else if(action==='rescue'&&process.argv[5]==='确认停服副本'){
+   rescue(source,target)
   }else if(action==='backup'){
    const db=new DatabaseSync(source,{readOnly:true})
    inspect(db)

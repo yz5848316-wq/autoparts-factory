@@ -43,3 +43,5 @@
 !/identity-backup.mjs
 !/recovery.test.mjs
 !/access.test.mjs
+
+!/disaster.test.mjs
