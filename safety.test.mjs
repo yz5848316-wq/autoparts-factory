@@ -11,6 +11,7 @@ import {blank,post} from './ledger.mjs'
 
 test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:15000},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'book-')),file=join(dir,'a.sqlite'),copies=join(dir,'copies')
+ process.env.BACKUP_KEY_FILE=join(dir,'demo.key')
  const port=48000+process.pid%9000
  const env={...process.env,LOCAL:'1',LOCAL_AI:'0',PORT:String(port),TESTDB:file,BACKUP_DIR:copies}
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -20,6 +21,7 @@ test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:
   assert.equal(r.status,1)
   assert.match(String(r.stderr),/安全告警/)
  }
+ assert.equal(cli('keygen',process.env.BACKUP_KEY_FILE),0)
  blocked()
  assert.equal(cli('init',file),1)
  assert(!existsSync(file))
@@ -56,9 +58,10 @@ test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:
  assert.equal((await save()).rev,1)
  assert.equal((await save()).rev,2)
  const ordinary=await save('catalog')
+ assert.equal(ordinary.automatic.encrypted,true)
  assert.equal(ordinary.rev,3)
  assert.equal(ordinary.automatic.rev,1)
- const files=readdirSync(copies).filter(x=>x.endsWith('.sqlite')).sort()
+ const files=readdirSync(copies).filter(x=>x.endsWith('.factory')).sort()
  assert.equal(files.length,2)
  const src=join(copies,files[0]),dest=join(dir,'restore.sqlite')
  renameSync(file,file+'.old')
@@ -66,15 +69,15 @@ test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:
  renameSync(file+'.old',file)
  assert.match((await save()).error,/安全告警/)
  const start=performance.now()
- assert.equal(cli('restore',src,dest),0)
+ assert.equal(cli('recover',src,dest),0)
  const restored=openBook(dest,join(dir,'check'))
  assert.deepEqual(restored.data,JSON.parse(JSON.stringify(d)))
  assert.deepEqual(['c','s'].map(id=>restored.data.entries.filter(e=>e.party===id).reduce((n,e)=>n+e.amount,0)),[400,100])
  restored.db.close()
  console.log('恢复与核对毫秒',Math.round(performance.now()-start))
- assert.equal(cli('restore',src,dest),1)
+ assert.equal(cli('recover',src,dest),1)
  writeFileSync(src,'bad')
- assert.equal(cli('restore',src,join(dir,'bad.sqlite')),1)
+ assert.equal(cli('recover',src,join(dir,'bad.sqlite')),1)
  writeFileSync(join(dir,'occupied'),'x')
  env.BACKUP_DIR=join(dir,'occupied')
  blocked()

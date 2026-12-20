@@ -11,7 +11,7 @@ import {networkInterfaces} from 'node:os'
 import {execFile} from 'node:child_process'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
-const alarm='安全告警：账套或独立备份异常，已停止写入，请核对路径、完整性及磁盘空间'
+const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
 let book, stopped=false,warning=alarm
 try{book=openBook(process.env.TESTDB??'试用.sqlite',process.env.BACKUP_DIR)}
 catch(e){console.error(alarm,e.message==='备份空间不足'?'备份空间不足':'');process.exit(1)}

@@ -1,9 +1,10 @@
 import {DatabaseSync} from 'node:sqlite'
-import {unlinkSync,openSync,readSync,closeSync,lstatSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,constants,existsSync} from 'node:fs'
+import {unlinkSync,openSync,readSync,closeSync,lstatSync,readFileSync,writeFileSync,copyFileSync,constants,existsSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {resolve,join} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
-import {archive,readArchive} from './archive.mjs'
+import {generate} from './vault.mjs'
+import {archive,readArchive,manualBackup} from './archive.mjs'
 import {blank} from './ledger.mjs'
 
 function requireValid(ok){if(!ok)throw Error('账套校验失败')}
@@ -54,14 +55,6 @@ function digest(path){
   return hash.digest('hex')
  }finally{closeSync(fd)}
 }
-function backup(db,dir){
- mkdirSync(dir,{recursive:true,mode:0o700})
- requireValid(lstatSync(dir).isDirectory())
- const file=join(dir,Date.now()+'-'+randomUUID()+'.sqlite')
- db.prepare('VACUUM INTO ?').run(file)
- verify(file)
- writeFileSync(file+'.sha256',digest(file),{flag:'wx',mode:0o600})
-}
 export function openBook(name,dir){
  const memory=name===':memory:',path=resolve(name)
  if(memory){
@@ -79,7 +72,7 @@ export function openBook(name,dir){
  function guard(copy=false){
   requireValid(identity(path)===expected)
   inspect(db)
-  if(copy)backup(db,root)
+  if(copy)manualBackup(db,root,path)
   requireValid(identity(path)===expected)
  }
  function checkpoint(){
@@ -95,7 +88,9 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  process.umask(0o077)
  const [action,source,target]=process.argv.slice(2)
  try{
-  if(action==='init'&&target==='确认首次建账'){
+  if(action==='keygen'){
+   generate(source)
+  }else if(action==='init'&&target==='确认首次建账'){
    unused(source)
    writeFileSync(source,'',{flag:'wx'})
    const db=new DatabaseSync(source)
@@ -105,11 +100,11 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   }else if(action==='backup'){
    const db=new DatabaseSync(source,{readOnly:true})
    inspect(db)
-   backup(db,target)
+   manualBackup(db,target,source)
    db.close()
-  }else if(action==='list'){
-   for(const row of readArchive(source))console.log(row.id,new Date(row.at).toISOString(),'版本',row.rev)
-  }else if(action==='recover'){
+  }else if(action==='list'||action==='list-v1'){
+   for(const row of readArchive(source,null,null,action==='list-v1'))console.log(row.id,new Date(row.at).toISOString(),'版本',row.rev)
+  }else if(action==='recover'||action==='recover-v1'){
    unused(target)
    const tmp=target+'.'+randomUUID()+'.tmp'
    writeFileSync(tmp,'',{flag:'wx',mode:0o600})
@@ -117,7 +112,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const db=new DatabaseSync(tmp)
     try{
      initialize(db)
-     readArchive(source,db,process.argv[5])
+     readArchive(source,db,process.argv[5],action==='recover-v1')
      inspect(db)
     }finally{db.close()}
     verify(tmp)
@@ -135,5 +130,5 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    verify(target)
   }else throw Error()
   console.log('操作完成，校验通过')
- }catch{console.error('安全告警：操作失败，请检查确认参数、路径、文件完整性和磁盘空间。禁止启用失败产物。');process.exitCode=1}
+ }catch{console.error('安全告警：操作失败，请检查密钥、确认参数、路径、文件完整性和磁盘空间。禁止启用失败产物。');process.exitCode=1}
 }

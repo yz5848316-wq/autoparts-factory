@@ -35,3 +35,6 @@
 
 !/archive.mjs
 !/archive.test.mjs
+
+!/vault.mjs
+!/vault.test.mjs

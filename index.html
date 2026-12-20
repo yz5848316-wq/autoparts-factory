@@ -350,7 +350,7 @@ function dumpCatalog(){
 let workbook,table=[],pending=null
 const ops={batch:'导入',backup:'备份',restore:'恢复',entry:'记账',catalog:'档案变动',new:'新草稿',confirm:'确认出货',save:'修改订单',print:'标记打印'}
 function backupText(a,rev){
- return '最近检查 '+new Date(a.checked).toLocaleString()+' · 最近保存 '+new Date(a.at).toLocaleString()+' · '+(a.rev===rev?'已备份到当前版本':'有新改动待备份')+' · 备份盘可用 '+(a.freeMB/1024).toFixed(1)+' GB'
+ return (a.encrypted?'本地加密已启用 · ':'')+'最近检查 '+new Date(a.checked).toLocaleString()+' · 最近保存 '+new Date(a.at).toLocaleString()+' · '+(a.rev===rev?'已备份到当前版本':'有新改动待备份')+' · 备份盘可用 '+(a.freeMB/1024).toFixed(1)+' GB'
 }
 function files(){
  app.innerHTML=pageHeading('资料与备份','本地解析 Excel / CSV · 本地处理',btn('导出基础资料','dumpCatalog()'))+
