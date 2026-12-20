@@ -32,3 +32,6 @@
 !/auth.mjs
 !/account.html
 !/auth.test.mjs
+
+!/archive.mjs
+!/archive.test.mjs

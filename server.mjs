@@ -1,6 +1,7 @@
 import './learning.js'
 import {post,batch,catalog} from './ledger.mjs'
 import {suggest,enabled} from './ai.mjs'
+import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -11,9 +12,9 @@ import {execFile} from 'node:child_process'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对路径、完整性及磁盘空间'
-let book, stopped=false
+let book, stopped=false,warning=alarm
 try{book=openBook(process.env.TESTDB??'试用.sqlite',process.env.BACKUP_DIR)}
-catch{console.error(alarm);process.exit(1)}
+catch(e){console.error(alarm,e.message==='备份空间不足'?'备份空间不足':'');process.exit(1)}
 const {db}=book,port=Number(process.env.PORT||8766)
 const tls=process.env.TLS_CERT&&process.env.TLS_KEY
 const setup=process.argv.includes('--setup')
@@ -23,7 +24,20 @@ try{auth=accounts(process.env.TESTDB??'试用.sqlite',setup,port,!!tls)}
 catch{console.error('账号库不可用。仅首次初始化可使用 --setup，已有账号请核对文件。');process.exit(1)}
 let data=book.data
 function protect(fn){
- try{return fn()}catch{stopped=true;console.error(alarm);throw Error(alarm)}
+ try{return fn()}catch(e){
+  stopped=true
+  warning=e.message==='备份空间不足'||e.code==='ENOSPC'?'安全告警：备份空间不足，已停止写入，请释放空间后重启核对':alarm
+  console.error(warning)
+  throw Error(warning)
+ }
+}
+if(book.auto){
+ const tick=()=>{if(!stopped)try{protect(book.checkpoint)}catch{/* 已报警停写 */}}
+ schedule(tick)
+ for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{
+  tick()
+  process.exit(stopped?1:0)
+ })
 }
 const save=db.prepare('UPDATE store SET data=? WHERE id=1')
 const snapshots=()=>db.prepare('SELECT id FROM snapshots ORDER BY id DESC LIMIT 25').all().map(x=>x.id)
@@ -136,7 +150,7 @@ const handler=async(req,res)=>{
  for await(const s of req){raw+=s;check(raw.length<12000000)}
  check(auth.read(req)?.id===session.id,'登录已失效')
  auth.touch(req,res,session)
- check(!stopped,alarm)
+ check(!stopped,warning)
  for(const id in locks)if(locks[id].end<Date.now()){delete locks[id];stamp++}
  let result
  if(req.method==='POST'){
@@ -162,7 +176,9 @@ const handler=async(req,res)=>{
  }
  stamp++
  if(!temp)protect(()=>{
-  book.guard(true)
+  book.auto?.space()
+  if(['batch','backup','restore'].includes(b.op))book.checkpoint?.()
+  book.guard(b.op==='backup')
   db.exec('BEGIN IMMEDIATE')
   try{
    book.guard()
@@ -174,11 +190,11 @@ const handler=async(req,res)=>{
  })
  data=d;seen.add(b.token)
  }}
- const notice=auth.notice(session)
- if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice})
+ const notice=auth.notice(session),automatic=admin?book.auto?.status:undefined
+ if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice,automatic})
  const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
  const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
- send({...visible,notice,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ send({...visible,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
 const server=tls?secureServer({key:readFileSync(process.env.TLS_KEY),cert:readFileSync(process.env.TLS_CERT)},handler):createServer(handler)

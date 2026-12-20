@@ -49,14 +49,17 @@ test('磁盘账套拒绝异常启动、隔离恢复及运行中停写',{timeout:
  const cookie=(await auth({action:'login',password})).headers.get('set-cookie').split(';')[0]
  const status=await fetch('http://127.0.0.1:'+port+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action:'status'})})
  const key=(await status.json()).id
- async function save(){
-  const res=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key,cookie},body:JSON.stringify({op:'backup',user:'synthetic-user',role:'爸爸',token:crypto.randomUUID()})})
+ async function save(op='backup'){
+  const res=await fetch('http://127.0.0.1:'+port+'/api',{method:'POST',headers:{'x-key':key,cookie},body:JSON.stringify({op,rev:2,type:'c',name:'合成测试客户',user:'synthetic-user',role:'爸爸',token:crypto.randomUUID()})})
   return res.json()
  }
  assert.equal((await save()).rev,1)
  assert.equal((await save()).rev,2)
+ const ordinary=await save('catalog')
+ assert.equal(ordinary.rev,3)
+ assert.equal(ordinary.automatic.rev,1)
  const files=readdirSync(copies).filter(x=>x.endsWith('.sqlite')).sort()
- assert.equal(files.length,3)
+ assert.equal(files.length,2)
  const src=join(copies,files[0]),dest=join(dir,'restore.sqlite')
  renameSync(file,file+'.old')
  assert.match((await save()).error,/安全告警/)

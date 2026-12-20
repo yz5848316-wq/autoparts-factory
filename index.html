@@ -177,8 +177,17 @@ async function api(op='',fields={}){
  let n=await r.json()
  if(identity&&n.error?.includes('账号已切换')){location.reload();return false}
  if(n.notice&&n.notice!==lastNotice){lastNotice=n.notice;toast('有新的设备登录，请在账号中核对')}
+ if(identity&&n.error?.startsWith('安全告警')){
+  $('online').textContent='已停写'
+  if(!$('backupWarning'))document.body.insertAdjacentHTML('afterbegin','<div id="backupWarning" role="alert" style="position:sticky;top:0;z-index:9999;background:#96271c;color:white;padding:12px;text-align:center"></div>')
+  $('backupWarning').textContent=n.error
+ }
  if(n.error){if(!d)app.innerHTML='<section><h2>已连到 Mac</h2>'+esc(n.error)+'</section>';toast(n.error);return false}
  $('online').textContent='● 已连接'
+ if(n.automatic){
+  if(d)d.automatic=n.automatic
+  if($('automatic'))$('automatic').textContent=backupText(n.automatic,n.rev??d?.rev)
+ }
  if(n.same)return true
  const sig=x=>JSON.stringify([x.rev,Object.entries(x.locks).map(([k,l])=>[k,l.user,l.ask])])
  let changed=!d||sig(d)!==sig(n)
@@ -340,8 +349,12 @@ function dumpCatalog(){
 }
 let workbook,table=[],pending=null
 const ops={batch:'导入',backup:'备份',restore:'恢复',entry:'记账',catalog:'档案变动',new:'新草稿',confirm:'确认出货',save:'修改订单',print:'标记打印'}
+function backupText(a,rev){
+ return '最近检查 '+new Date(a.checked).toLocaleString()+' · 最近保存 '+new Date(a.at).toLocaleString()+' · '+(a.rev===rev?'已备份到当前版本':'有新改动待备份')+' · 备份盘可用 '+(a.freeMB/1024).toFixed(1)+' GB'
+}
 function files(){
  app.innerHTML=pageHeading('资料与备份','本地解析 Excel / CSV · 本地处理',btn('导出基础资料','dumpCatalog()'))+
+ (d.automatic?'<section><h2>自动备份</h2><p id="automatic">'+backupText(d.automatic,d.rev)+'</p><small>每天独立归档，每 5 分钟检查一次。保留近 30 天和最近 12 个月的月度副本。自动归档需在新路径隔离恢复。</small></section>':'')+
  (d.local?`<section><h2>导入资料</h2><p class="sub">每次导入一张表，最多 5000 行。仅有客户发来的账单时，请选「对方账单」，不要选「我方流水」。请先用少量脱敏明细试导，移除小计、合计和空白标题行。公式请先粘贴为值。</p>
  <div class="row"><select id="type" onchange="mapping()"><option value="p">商品资料</option><option value="c">客户档案</option><option value="s">供应商档案</option><option value="our">我方流水 · 影响余额</option><option value="their">对方账单 · 仅核对</option></select>
  <input id="upload" type="file" accept=".xls,.xlsx,.csv" onchange="loadTable(this)"></div>

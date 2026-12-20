@@ -1,8 +1,9 @@
 import {DatabaseSync} from 'node:sqlite'
-import {lstatSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,constants,existsSync} from 'node:fs'
+import {unlinkSync,openSync,readSync,closeSync,lstatSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,constants,existsSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {resolve,join} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
+import {archive,readArchive} from './archive.mjs'
 import {blank} from './ledger.mjs'
 
 function requireValid(ok){if(!ok)throw Error('账套校验失败')}
@@ -45,7 +46,14 @@ function verify(path){
  const db=new DatabaseSync(path,{readOnly:true})
  try{return inspect(db)}finally{db.close()}
 }
-const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex')
+function digest(path){
+ const fd=openSync(path,'r'),buffer=Buffer.alloc(65536),hash=createHash('sha256')
+ try{
+  let size
+  while((size=readSync(fd,buffer))>0)hash.update(buffer.subarray(0,size))
+  return hash.digest('hex')
+ }finally{closeSync(fd)}
+}
 function backup(db,dir){
  mkdirSync(dir,{recursive:true,mode:0o700})
  requireValid(lstatSync(dir).isDirectory())
@@ -66,14 +74,21 @@ export function openBook(name,dir){
  verify(path)
  const db=new DatabaseSync(pathToFileURL(path).href+'?mode=rw')
  const data=inspect(db)
+ const root=resolve(dir||path+'.backups')
+ const auto=archive(db,path,root,Number(process.env.BACKUP_MIN_MB??512))
  function guard(copy=false){
   requireValid(identity(path)===expected)
   inspect(db)
-  if(copy)backup(db,dir||path+'.backups')
+  if(copy)backup(db,root)
   requireValid(identity(path)===expected)
  }
- guard(true)
- return {db,data,guard,saved(){expected=identity(path)}}
+ function checkpoint(){
+  guard()
+  auto.run()
+  requireValid(identity(path)===expected)
+ }
+ checkpoint()
+ return {db,data,guard,auto,checkpoint,saved(){expected=identity(path)}}
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
@@ -92,6 +107,24 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    inspect(db)
    backup(db,target)
    db.close()
+  }else if(action==='list'){
+   for(const row of readArchive(source))console.log(row.id,new Date(row.at).toISOString(),'版本',row.rev)
+  }else if(action==='recover'){
+   unused(target)
+   const tmp=target+'.'+randomUUID()+'.tmp'
+   writeFileSync(tmp,'',{flag:'wx',mode:0o600})
+   try{
+    const db=new DatabaseSync(tmp)
+    try{
+     initialize(db)
+     readArchive(source,db,process.argv[5])
+     inspect(db)
+    }finally{db.close()}
+    verify(tmp)
+    copyFileSync(tmp,target,constants.COPYFILE_EXCL)
+    requireValid(digest(tmp)===digest(target))
+    verify(target)
+   }finally{unlinkSync(tmp)}
   }else if(action==='restore'){
    unused(target)
    const hash=readFileSync(source+'.sha256','utf8')
