@@ -3,24 +3,23 @@ import {post,batch,catalog} from './ledger.mjs'
 import {suggest,enabled} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
-import {createServer} from 'node:http'
+import {access} from './access.mjs'
 import {readFileSync} from 'node:fs'
 import {accounts} from './auth.mjs'
-import {createServer as secureServer} from 'node:https'
-import {networkInterfaces} from 'node:os'
 import {execFile} from 'node:child_process'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
+const port=Number(process.env.PORT||8766),setup=process.argv.includes('--setup')
+let network
+try{network=access(process.env,setup,port)}
+catch{console.error('网络配置异常，请检查本机证书、局域网地址及设备名单');process.exit(1)}
 let book, stopped=false,warning=alarm
 try{book=openBook(process.env.TESTDB??'试用.sqlite',process.env.BACKUP_DIR)}
 catch(e){console.error(alarm,e.message==='备份空间不足'?'备份空间不足':'');process.exit(1)}
-const {db}=book,port=Number(process.env.PORT||8766)
-const tls=process.env.TLS_CERT&&process.env.TLS_KEY
-const setup=process.argv.includes('--setup')
-const loopback=setup||!!process.env.LOCAL||!tls
+const {db}=book
 let auth
-try{auth=accounts(process.env.TESTDB??'试用.sqlite',setup,port,!!tls)}
+try{auth=accounts(process.env.TESTDB??'试用.sqlite',setup,port,network.secure)}
 catch{console.error('账号库不可用。仅首次初始化可使用 --setup，已有账号请核对文件。');process.exit(1)}
 let data=book.data
 function protect(fn){
@@ -109,11 +108,11 @@ const handler=async(req,res)=>{
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'")
  res.setHeader('Cache-Control','no-store')
- const send=x=>res.end(JSON.stringify(x))
+ const send=x=>{res.setHeader('Content-Type','application/json;charset=utf-8');res.end(JSON.stringify(x))}
  try{
- const host=req.headers.host
- if(!tls)check(host==='127.0.0.1:'+port||host==='localhost:'+port,'请从本机地址打开')
- if(req.headers.origin)check(req.headers.origin===(tls?'https':'http')+'://'+host,'来源不匹配')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+ if(!network.accept(req)){res.statusCode=403;return send({error:'访问来源或设备未获授权'})}
  const session=auth.read(req)
  if(req.method==='POST'&&req.url==='/auth'){
   check(req.headers['x-factory']==='1')
@@ -125,7 +124,7 @@ const handler=async(req,res)=>{
  }
  const admin=session?.level==='管理员', clerk=session?.level==='开单员'
  const local=admin&&req.socket.remoteAddress==='127.0.0.1'
- if(req.method==='GET'&&['/','/account'].includes(req.url)){
+ if(req.method==='GET'&&['/','/?recovered','/account'].includes(req.url)){
   res.setHeader('Content-Type','text/html;charset=utf-8')
   if(!session||req.url==='/account')return res.end(readFileSync('account.html'))
   return res.end(readFileSync('index.html','utf8').replace('/*ACCOUNT*/null',JSON.stringify({name:session.name,id:session.id,level:session.level})))
@@ -197,12 +196,7 @@ const handler=async(req,res)=>{
  send({...visible,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
-const server=tls?secureServer({key:readFileSync(process.env.TLS_KEY),cert:readFileSync(process.env.TLS_CERT)},handler):createServer(handler)
-server.on('error',e=>{console.error('启动失败',e.message);process.exit(1)})
-server.listen(port,loopback?'127.0.0.1':'0.0.0.0',()=>{
- const link=ip=>(tls?'https':'http')+'://'+ip+':'+port+'/'
- console.log('电脑',link('127.0.0.1'))
- if(!loopback)for(const [name,list] of Object.entries(networkInterfaces()))for(const a of list)
- if(name.startsWith('en')&&a.family==='IPv4'&&!a.internal)console.log('同一 Wi-Fi 手机',link(a.address))
- if(process.argv.includes('--open'))execFile('open',[link('127.0.0.1')])
+network.listen(handler,(url,local)=>{
+ console.log(local?'电脑':'已授权设备',url)
+ if(local&&process.argv.includes('--open'))execFile('open',[url])
 })

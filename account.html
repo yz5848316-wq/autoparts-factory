@@ -19,18 +19,30 @@ async function run(action,fields={}){
   const res=await fetch('/auth',{method:'POST',headers:{'X-Factory':'1'},body:JSON.stringify({action,...fields})})
   const d=await res.json()
   if(d.error)throw Error(d.error)
+  if(action==='issue'){
+   view.innerHTML='<section><h2>请单独保存一次性凭证</h2><p>'+esc(fields.name)+' · 有效至 '+date(d.expires)+'</p><p><code style="user-select:all">'+esc(d.code)+'</code></p><p>仅显示这一次。本人恢复码请离线保管，员工重置码请当面交给本人。不要放进聊天或备份文件。</p><a href="/account">已保存，关闭</a></section>'
+   return
+  }
+  if(action==='recover'){
+   location.replace('/?recovered')
+   return
+  }
   if(action!=='status'){
    if(action==='login'||action==='logout'||action==='password')return location.replace('/')
    return location.reload()
   }
   if(!d.name){
    document.querySelector('main').style.maxWidth='460px'
-   view.innerHTML='<section><h1>'+(d.setup?'创建首位管理员':'登录工作台')+'</h1>'+(d.setup?form('init',nameField+next,'创建管理员'):form('login',nameField+password.replace('当前密码','密码')+'<label><input type="checkbox" name="trust"> 信任此设备，90 天未使用后重新登录</label><small>公用电脑请勿勾选，使用完请退出。</small>','登录'))+'</section>'
+   view.innerHTML='<section><h1>'+(d.restoring?'恢复管理员账号':d.setup?'创建首位管理员':'登录工作台')+'</h1>'+(d.setup?form('init',(d.restoring?'<p>使用备份时有效的管理员账号和新密码。其他账号将保持停用。</p>':'')+nameField+next,d.restoring?'恢复管理员':'创建管理员'):form('login',nameField+password.replace('当前密码','密码')+'<label><input type="checkbox" name="trust"> 信任此设备，90 天未使用后重新登录</label><small>公用电脑请勿勾选，使用完请退出。</small>','登录'))+'</section>'
+   if(!d.setup){
+    if(location.search==='?recovered')err.textContent='密码已重设，请用新密码登录。'
+    view.insertAdjacentHTML('beforeend','<section><details><summary>忘记密码？</summary><p>员工请向管理员领取 15 分钟内有效的重置码。管理员请在服务器本机使用预先保存的恢复码。</p>'+form('recover',nameField+'<label>一次性凭证<input name="code" required type="password" autocomplete="off"></label>'+next,'重设密码并退出所有设备')+'</details></section>')
+   }
    return
   }
   view.innerHTML='<section><h1>'+esc(d.name)+' · '+d.level+'</h1><a href="/">返回工作台</a> '+button('logout','','退出当前设备')+' '+button('all',d.name,'退出我的所有设备')+'</section>'+
   '<section><h2>登录设备</h2>'+d.devices.map(x=>'<article><b>'+esc(x.name)+(x.id===d.id?' · 此设备':'')+(x.trusted?' · 已信任':'')+'</b><br><small>'+esc(x.device)+'<br>登录 '+date(x.started)+' · 最近使用 '+date(x.seen)+'</small><br>'+button('revoke',x.id,'退出此设备')+'</article>').join('')+'</section>'+
-  (d.users.length?'<section><h2>账号管理</h2>'+d.users.map(u=>'<article>'+esc(u.name)+' · '+u.level+(u.disabled?' · 已停用':'')+' '+(u.name===d.name?'':button('all',u.name,'退出全部设备')+' '+button(u.disabled?'enable':'disable',u.name,u.disabled?'启用':'停用'))+'</article>').join('')+'<details><summary>添加账号</summary>'+form('create',nameField+'<label>岗位<select name="level"><option>开单员</option><option>经营</option><option>管理员</option></select></label><small>开单员可看统一售价和客户，确认本人订单记账、打印。经营可确认记账、打印和对账。管理员另可管理账号及本机恢复。</small>'+next+password.replace('当前密码','你的管理员密码'),'创建账号')+'</details></section>':'')+
+  (d.users.length?'<section><h2>账号管理</h2>'+(d.local?'<p>'+(d.recoveryUntil?'本人恢复码有效至 '+date(d.recoveryUntil):'尚无有效的本人恢复码。建议先生成并离线保存，改密后需重新生成。')+'</p>':'')+d.users.map(u=>'<article>'+esc(u.name)+' · '+u.level+(u.disabled?' · 已停用':'')+' '+(d.local&&!u.disabled&&(u.name===d.name||u.level!=='管理员')?button('issue',u.name,u.name===d.name?'生成本人恢复码':'重置密码')+' ':'')+(u.name===d.name?'':button('all',u.name,'退出全部设备')+' '+button(u.disabled?'enable':'disable',u.name,u.disabled?'启用':'停用'))+'</article>').join('')+'<details><summary>添加账号</summary>'+form('create',nameField+'<label>岗位<select name="level"><option>开单员</option><option>经营</option><option>管理员</option></select></label><small>开单员可看统一售价和客户，确认本人订单记账、打印。经营可确认记账、打印和对账。管理员另可管理账号及本机恢复。</small>'+next+password.replace('当前密码','你的管理员密码'),'创建账号')+'</details></section>':'')+
   '<section><details><summary>修改密码并退出所有设备</summary>'+form('password',password+next,'确认修改')+'</details></section>'+
   '<section><h2>近期登录与安全记录</h2>'+d.events.map(x=>'<article>'+esc(x.name)+' · '+esc(x.action)+' · '+date(x.at)+'<br><small>'+esc(x.detail)+'</small></article>').join('')+'</section>'
  }catch(e){err.textContent=e.message;scrollTo(0,0)}
@@ -46,11 +58,13 @@ view.onclick=e=>{
  const {action,value}=e.target.dataset
  if(!action||!value&&action!=='logout')return
  if(!confirm('确定'+e.target.textContent+'？'))return
- if(['enable','disable'].includes(action)){
+ if(['enable','disable','issue'].includes(action)){
   const formNode=document.createElement('div')
-  formNode.innerHTML=form(action,'<input type="hidden" name="name" value="'+esc(value)+'">'+password,'确认'+e.target.textContent)
+  if(action==='issue')formNode.textContent=value===document.querySelector('h1').textContent.split(' · ')[0]?'原恢复码立即失效。新码限本机使用，有效期一年。':'签发后原密码立即失效，所有设备退出。15 分钟内未使用需重新签发。'
+  formNode.insertAdjacentHTML('beforeend',form(action,'<input type="hidden" name="name" value="'+esc(value)+'">'+password,'确认'+e.target.textContent))
   e.target.replaceWith(formNode)
  }else run(action,action==='revoke'?{id:value}:{name:value})
 }
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 run('status')
 </script></html>

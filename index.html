@@ -176,7 +176,7 @@ async function api(op='',fields={}){
  if(identity&&r.status===401){location.replace('/');return false}
  let n=await r.json()
  if(identity&&n.error?.includes('账号已切换')){location.reload();return false}
- if(n.notice&&n.notice!==lastNotice){lastNotice=n.notice;toast('有新的设备登录，请在账号中核对')}
+ if(n.notice&&n.notice!==lastNotice){lastNotice=n.notice;toast('有新的登录或安全记录，请在账号中核对')}
  if(identity&&n.error?.startsWith('安全告警')){
   $('online').textContent='已停写'
   if(!$('backupWarning'))document.body.insertAdjacentHTML('afterbegin','<div id="backupWarning" role="alert" style="position:sticky;top:0;z-index:9999;background:#96271c;color:white;padding:12px;text-align:center"></div>')
