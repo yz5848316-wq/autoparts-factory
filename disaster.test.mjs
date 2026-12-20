@@ -101,7 +101,7 @@ function balances(d){
  return [...d.c,...d.s].map(p=>d.entries.filter(e=>!e.other&&e.party===p.id).reduce((s,e)=>s+e.amount,0))
 }
 function business(d){
- return fingerprint([d.rev,d.o,d.entries,d.audit,d.c,d.s,d.p,d.nick,d.mem,d.learning])
+ return fingerprint([d.rev,d.o,d.moves,d.entries,d.audit,d.c,d.s,d.p,d.nick,d.mem,d.learning])
 }
 function archiveFile(m){
  const dir=join(m.copies,readdirSync(m.copies).find(x=>x.startsWith('encrypted-')))
@@ -164,7 +164,10 @@ test('误删后恢复历史点，模拟主机丢失，合并核对账号、订�
  assert.equal(draft.entries.length,0)
  await boss.api('confirm',{...order,id:draft.result,v:1})
  let state=await boss.api('print',{id:draft.result,v:2})
- for(const [party,kind,amount] of [[d.c[0].id,'收款',-200],[d.s[0].id,'采购',300],[d.s[0].id,'付款',-200]]){
+ state=await boss.api('receive',{rev:state.rev,product:d.p[0].id,party:d.s[0].id,qty:3,unit:100,ref:'SIM-1'})
+ state=await boss.api('ship',{rev:state.rev,id:draft.result})
+ assert.deepEqual(state.moves.map(m=>m.qty),[3,-2])
+ for(const [party,kind,amount] of [[d.c[0].id,'收款',-200],[d.s[0].id,'付款',-200]]){
   state=await boss.api('entry',{rev:state.rev,party,kind,amount,date:'2026-12-20'})
  }
  assert.deepEqual(balances(state),[400,100])

@@ -8,7 +8,7 @@ export function catalog(d,b){
  const a=d[type],x=a.find(t=>t.id===id),name=txt(b.name),code=txt(b.code,80)
  valid(name,'名称不能为空')
  if(remove){
- valid(x&&!d.entries.some(e=>e.party===id)&&!d.o.some(o=>o.client===id||o.lines.some(l=>l.p===id))&&!d.nick.some(n=>n.c===id),'档案已关联单据，不能删除')
+ valid(x&&!d.moves?.some(m=>m.p===id)&&!d.entries.some(e=>e.party===id)&&!d.o.some(o=>o.client===id||o.lines.some(l=>l.p===id))&&!d.nick.some(n=>n.c===id),'档案已关联单据，不能删除')
  a.splice(a.indexOf(x),1);return
  }
  valid(!id||x,'档案已变化')
@@ -51,4 +51,33 @@ export function batch(d,b){
  post(d,{...r,party:party.id,other:b.type==='their'})
  }
  }catch(e){throw Error('第 '+(i+1)+' 条：'+e.message+'。整批未写入')}
+}
+
+// 余额仅由已提交的流水汇总。调用方在账套副本上执行，整笔提交。
+export function stock(d,b){
+ const moves=d.moves??=[]
+ const at=Date.now(),date=new Date(at+28800000).toISOString().slice(0,10)
+ const common={at,date,role:b.role}
+ if(b.op==='receive'){
+  const item=d.p.find(x=>x.id===b.product),{party,qty,unit}=b,ref=txt(b.ref,80)
+  valid(item&&d.s.some(x=>x.id===party)&&ref,'请核对商品、供应商和收货行号')
+  valid(Number.isSafeInteger(qty)&&qty>0&&qty<=999999&&Number.isSafeInteger(unit)&&unit>0,'请核对数量和采购单价')
+  valid(!d.entries.some(e=>!e.other&&e.party===party&&e.kind==='采购'&&e.ref===ref),'该供应商已有此采购编号，请核对')
+  post(d,{party,qty,unit,date,ref,kind:'采购',amount:qty*unit,note:item.name})
+  moves.push({...common,p:item.id,name:item.name,qty,entry:d.entries.at(-1).id,ref})
+  return
+ }
+ const order=d.o.find(o=>o.id===b.id)
+ valid(order?.status&&order.saleEntry,'仅支持新版确认的销售单')
+ valid(!moves.some(m=>m.entry===order.saleEntry),'该单已出库')
+ const needed=new Map(),balance=new Map()
+ for(const l of order.lines)needed.set(l.p,(needed.get(l.p)||0)+l.q)
+ for(const m of moves)balance.set(m.p,(balance.get(m.p)||0)+m.qty)
+ const rows=[]
+ for(const [p,q] of needed){
+  const name=d.p.find(x=>x.id===p)?.name
+  valid(name&&(balance.get(p)||0)>=q,name+' 库存不足，整单未出库')
+  rows.push({...common,p,name,qty:-q,entry:order.saleEntry,ref:'XS-'+order.id})
+ }
+ moves.push(...rows)
 }

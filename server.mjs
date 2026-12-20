@@ -1,5 +1,5 @@
 import './learning.js'
-import {post,batch,catalog} from './ledger.mjs'
+import {post,batch,catalog,stock} from './ledger.mjs'
 import {suggest,enabled} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
@@ -49,6 +49,7 @@ function apply(d,b){
  check(typeof user==='string'&&user.length>8&&role)
  if(op==='review')return learning.review(d,b)
  if(op==='catalog'){catalog(d,b);return}
+ if(op==='receive'||op==='ship')return stock(d,b)
  if(op==='entry'){post(d,b);return}
  if(op==='batch'){batch(d,b);return}
  if(op==='backup')return
@@ -57,7 +58,7 @@ function apply(d,b){
  const old=db.prepare('SELECT data FROM snapshots WHERE id=?').get(b.snapshot)
  check(old,'未找到快照')
  const v=JSON.parse(old.data)
- Object.assign(d,{learning:[]},v,{audit:d.audit,rev:d.rev});return
+ Object.assign(d,{learning:[],moves:[]},v,{audit:d.audit,rev:d.rev});return
  }
  if(['new','save','confirm'].includes(op)){
  check(Array.isArray(b.lines)&&b.lines.length>0&&b.lines.length<=1000,'订单行数无效')
@@ -99,6 +100,7 @@ function apply(d,b){
  check(amount>0,'合计须大于零')
  const date=new Date(now+28800000).toISOString().slice(0,10)
  post(d,{date,party:o.client,kind:'出货',ref:'XS-'+id,amount,note:o.lines.map(x=>x.name+'×'+x.q).join('、').slice(0,480)})
+ o.saleEntry=d.entries.at(-1).id
  o.issued=now;o.status=1;delete locks[id]
  }}
  o.time=now;o.v++
@@ -165,7 +167,7 @@ const handler=async(req,res)=>{
  check(typeof b.token==='string'&&b.token.length>8,'操作编号无效')
  const temp=['lock','release','ask'].includes(b.op)
  if(['review','batch','backup','restore'].includes(b.op))check(local,'请在 Mac 的 127.0.0.1 页面操作')
- if(['review','batch','catalog','entry','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
+ if(['review','batch','catalog','entry','receive','ship','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
  const d=structuredClone(data);result=apply(d,b)
  if(['catalog','batch'].includes(b.op)&&d.learning?.length&&JSON.stringify(d.p)!==JSON.stringify(data.p))
  d.learning.push({action:'目录变更',role:b.role,at:Date.now()})

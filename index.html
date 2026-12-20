@@ -164,7 +164,7 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const money=x=>x==null?'待补价':'¥'+x.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
 let d,page='总览',current=0,filter=-1,query='',busy=false,timer,mode=false,photo='',last=0
 const role=$('role'),ord=()=>d.o.find(x=>x.id===current),client=id=>d.c.find(x=>x.id===id)?.name||'待选客户',prod=id=>d.p.find(x=>x.id===id),lock=()=>d.locks[current],mine=()=>lock()?.user===user
-function toast(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)}
+function toast(t){if(box.open&&$('stockMessage')){$('stockMessage').textContent=t;$('stockMessage').scrollIntoView();return}$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)}
 function btn(label,action,cls=''){return '<button class="'+cls+'" onclick="'+action+'">'+label+'</button>'}
 function closeBox(){box.close();box.innerHTML=''}
 function modal(t){box.innerHTML='<div class="row"><b>配件台</b><span class="space"></span>'+btn('关闭','closeBox()')+'</div><hr>'+t;box.showModal()}
@@ -937,7 +937,7 @@ function choose(i,id){if(prod(id).price===null)return toast('请先在商品档�
 }selectPart(lines[i],prod(id));closeBox();save({lines})}
 function confirmOrder(){
  const o=ord()
- modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。</small>'+(learningReady&&!clerk?'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
+ modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。发货后由管理人员在商品页另办出库。</small>'+(learningReady&&!clerk?'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
 }
 async function submitOrder(){const o=ord();if(await api('confirm',{verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
 async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
@@ -954,10 +954,39 @@ function center(){
  '</section><section><h2>学习记录</h2>'+[...(d.learning||[])].reverse().map(e=>'<p>'+esc([new Date(e.at).toLocaleString(),e.role,e.action,e.order?'单号 '+e.order:'',e.k?label(e):''].join(' '))+'</p>').join('')+'</section><section><h2>旧记忆与昵称（仅参考）</h2><input id="find" placeholder="搜索旧记录" oninput="rows()"><div id="items"></div></section>'
  rows()
 }
+function warehouse(){
+ const moves=d.moves||[],balance=new Map(),done=new Set(),entries=new Map(d.entries.map(e=>[e.id,e]))
+ for(const m of moves){
+  balance.set(m.p,(balance.get(m.p)||0)+m.qty)
+  done.add(m.entry)
+ }
+ const choices=a=>'<option value="">请选择</option>'+a.map(x=>'<option value="'+esc(x.id)+'">'+esc([x.code,x.name].filter(Boolean).join(' · '))+'</option>').join('')
+ const pending=d.o.filter(o=>o.saleEntry&&!done.has(o.saleEntry))
+ modal(`<strong id="stockMessage" role="status"></strong><h2>采购收货</h2><small>每次一行，确认后增加库存和应付。已记采购请勿重复录入。</small>
+ <label>供应商<select class="wide" id="vendor">${choices(d.s)}</select></label>
+ <label>商品<select class="wide" id="sku">${choices(d.p)}</select></label>
+ <input class="wide" id="receiptRef" placeholder="供应商范围内唯一的收货行号" maxlength="80">
+ <div class="fields"><input id="received" type="number" min="1" placeholder="实收件数"><input id="costEach" inputmode="decimal" placeholder="采购单价（元）"></div>
+ ${btn('核对收货','receiveStock('+d.rev+')','blue wide')}
+ <h2>待出库 · ${pending.length}</h2>${pending.map(o=>'<p>XS-'+o.id+' · '+esc(client(o.client))+'<br>'+esc(o.lines.map(l=>l.name+' × '+l.q).join('、'))+btn('整单出库','shipStock('+o.id+','+d.rev+')')+'</p>').join('')}
+ <h2>商品结存</h2><small>仅统计启用后登记的收发，未录期初。</small>
+ ${d.p.map(x=>'<p>'+esc(x.name)+' · '+(balance.get(x.id)||0)+' 件</p>').join('')}
+ <h2>库存流水</h2>${moves.slice().reverse().map(m=>'<p>'+esc(m.name)+' · '+(m.qty>0?'+':'')+m.qty+'<small>'+esc([m.date,m.ref,[...d.s,...d.c].find(x=>x.id===entries.get(m.entry)?.party)?.name,m.role].join(' · '))+'</small></p>').join('')}`)
+}
+async function receiveStock(rev){
+ let unit
+ try{unit=cents($('costEach').value)}catch(e){return toast(e.message)}
+ const qty=Number($('received').value),party=$('vendor').value,product=$('sku').value,ref=$('receiptRef').value.trim()
+ if(!party||!product||!ref||!Number.isInteger(qty)||qty<=0||unit<=0)return toast('请填写完整的收货信息')
+ if(confirm([$('vendor').selectedOptions[0].text,ref,$('sku').selectedOptions[0].text,qty+' 件 × '+money(unit/100),'新增应付 '+money(unit*qty/100)+'，确认收货？'].join('\n'))&&await api('receive',{party,product,ref,qty,unit,rev}))warehouse()
+}
+async function shipStock(id,rev){
+ if(confirm('确认 XS-'+id+' 已整单发出？仅扣库存，应收不变。')&&await api('ship',{id,rev}))warehouse()
+}
 function catalog(){
  if(page==='学习中心')return center()
  const type=page==='商品'?'p':page==='客户'?'c':page==='供应商'?'s':'mem'
- app.innerHTML='<div class="row"><h1 class="space">'+page+' · '+d[type].length+'</h1>'+(type==='mem'?'':btn('新增'+page,"editItem('"+type+"')",'blue'))+'</div><section><input id="find" class="wide" placeholder="输入名称、编号或叫法" oninput="rows()"><div id="items"></div></section>'
+ app.innerHTML='<div class="row"><h1 class="space">'+page+' · '+d[type].length+'</h1>'+(type==='p'&&!clerk?btn('库存与采购','warehouse()'):'')+(type==='mem'?'':btn('新增'+page,"editItem('"+type+"')",'blue'))+'</div><section><input id="find" class="wide" placeholder="输入名称、编号或叫法" oninput="rows()"><div id="items"></div></section>'
  rows()
 }
 function rows(){

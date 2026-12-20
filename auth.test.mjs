@@ -55,6 +55,7 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  assert.ok((await family.api('backup')).error)
  d=await admin.api('backup')
  assert.ok((await admin.api('restore',{rev:d.rev,snapshot:d.snapshots[0],password:crypto.randomUUID()})).error)
+ const before=d.snapshots[0]
  const lines=[{word:'件',q:2,p:d.p[0].id,name:d.p[0].name,price:3}]
  const form={lines,client:d.c[0].id,raw:'合成订单'}
  const other=await family.api('new',form)
@@ -63,7 +64,7 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  assert.equal(d.o.length,1)
  assert.equal(d.o[0].role,'员工')
  assert.equal(d.s.length+d.audit.length+d.snapshots.length,0)
- for(const op of ['entry','batch','restore','catalog','review','backup'])assert.ok((await staff.api(op,{rev:d.rev})).error)
+ for(const op of ['receive','ship','entry','batch','restore','catalog','review','backup'])assert.ok((await staff.api(op,{rev:d.rev})).error)
  const id=d.result
  assert.ok((await staff.api('confirm',{...form,id,v:1,lines:[{...lines[0],price:1}]})).error)
  assert.equal((await admin.api()).entries.length,0)
@@ -75,6 +76,27 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  const ledger=await admin.api()
  assert.deepEqual(ledger.entries.map(x=>x.amount),[600])
  assert.equal(ledger.audit[0].role,'员工')
+ assert.equal(ledger.moves,undefined)
+ await family.api('release',{id:other.result})
+ const receipt={party:ledger.s[0].id,product:ledger.p[0].id,qty:5,unit:125,ref:'TEST-1',token:crypto.randomUUID()}
+ const run=async(op,fields)=>admin.api(op,{rev:(await admin.api()).rev,...fields})
+ assert.ok((await run('ship',{id})).error)
+ await run('receive',receipt)
+ await run('receive',receipt)
+ assert.ok((await run('receive',{...receipt,token:crypto.randomUUID()})).error)
+ assert.ok((await run('ship',{id:other.result})).error)
+ const shipped=await run('ship',{id})
+ assert.deepEqual(shipped.moves.map(m=>m.qty),[5,-2])
+ assert.deepEqual(shipped.entries.map(e=>e.amount),[600,625])
+ const after=(await admin.api('backup')).snapshots[0]
+ const reverted=await run('restore',{snapshot:before,password})
+ assert.deepEqual(reverted.moves,[])
+ assert.deepEqual(reverted.entries,[])
+ const restored=await run('restore',{snapshot:after,password})
+ assert.deepEqual(restored.moves,shipped.moves)
+ assert.deepEqual(restored.entries,shipped.entries)
+ assert.ok((await run('ship',{id})).error)
+ assert.ok((await run('receive',{...receipt,token:crypto.randomUUID()})).error)
  await second.login('员工')
  await staff.auth('password',{password,next:crypto.randomUUID()})
  assert.ok((await second.api()).error)
