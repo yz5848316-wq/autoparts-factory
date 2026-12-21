@@ -76,3 +76,49 @@ test('清单图片仅发送给本机，保留待核标记，拒绝截断和空�
  finish='stop';lines=[]
  await assert.rejects(transcribe(image),/未完整/)
 })
+
+test('整单唯一品名和明确件数直接匹配，改量或重复品名不走捷径',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected')})
+ const p=[{id:'1',name:'EU5前保险杠'},{id:'2',name:'U5PLUS左大灯'}]
+ const r=await suggest('麻烦拿EU5前杠两件，U5PLUS左大灯 3 只',p)
+ assert.equal(r.exact,true)
+ assert.deepEqual(r.items.map(x=>[x.product,x.q]),[['1',2],['2',3]])
+ for(const s of ['EU5前杠2件，改成3件','EU5前杠2件，EU5前杠1件','EU5前杠1.5件'])await assert.rejects(suggest(s,p))
+})
+test('筛选保留多行候选和原编号，未发送的编号不能预选',async t=>{
+ const {shortlist}=await import('./ai.mjs')
+ const all=Array.from({length:100},(_,i)=>({name:'合成件'+i,id:String(i)}))
+ all[60].name='EU5前杠';all[93].name='U5PLUS大灯'
+ const input='EU5前杠来两件吧，U5PLUS大灯来一件吧'
+ assert.deepEqual(shortlist(input,all).map(x=>x[0]),[61,94])
+ t.mock.method(globalThis,'fetch',async()=>Response.json({done_reason:'stop',message:{content:JSON.stringify({items:[row]})}}))
+ assert.equal((await suggest(input,all)).items[0].product,null)
+})
+test('停止初识、复核和图片请求均中断模型并释放下一单',async t=>{
+ const {transcribe}=await import('./ai.mjs')
+ let skip=0
+ const signals=[]
+ t.mock.method(globalThis,'fetch',async(url,{signal})=>{
+  signals.push(signal)
+  if(skip-->0)return Response.json({done_reason:'stop',message:{content:JSON.stringify({items:[row]})}})
+  return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+ })
+ for(const step of ['初识','复核','图片']){
+  const controller=new AbortController()
+  skip=step==='复核'?1:0
+  const job=step==='图片'?transcribe('/9j/AAAA',controller.signal):suggest('架子',products,controller.signal)
+  await new Promise(resolve=>setImmediate(resolve))
+  controller.abort()
+  await assert.rejects(job,/停止/)
+  assert.equal(signals.at(-1).aborted,true)
+ }
+ assert.equal(signals.length,4)
+ assert.notEqual(signals[1],signals[2])
+})
+test('两轮一致也须核对原文明示的完整品名',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({done_reason:'stop',message:{content:JSON.stringify({items:[{...row,id:2,side:''}]})}}))
+ const result=await suggest('模拟上盖麻烦来七只吧',products)
+ assert.equal(result.disputed,true)
+ assert.equal(result.items[0].conflict,true)
+ assert.match(result.notes.join(''),/模拟上盖/)
+})

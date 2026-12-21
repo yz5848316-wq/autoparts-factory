@@ -105,6 +105,8 @@ function apply(d,b){
  }}
  o.time=now;o.v++
 }
+// 任务只存在于当前进程，按会话和单次请求隔离，不写账套。
+const recognitions=new Map()
 const handler=async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Frame-Options','DENY')
@@ -142,26 +144,44 @@ const handler=async(req,res)=>{
   catch(e){if(e.code==='ENOENT')return send({});return send({error:'商品图片包读取失败'})}
   return send(Object.fromEntries(data.p.filter(x=>Array.isArray(photos?.[x.id])).map(x=>[x.id,photos[x.id]])))
  }
- if(req.url==='/order-ocr'){
-  check(req.method==='POST'&&enabled,'本机未开启 AI')
-  let image=''
-  req.setEncoding('ascii')
-  for await(const chunk of req){image+=chunk;check(image.length<=5600000,'图片过大，请裁剪后重试')}
-  check(auth.read(req)?.id===session.id,'登录已失效')
-  const result=await transcribe(image)
-  check(auth.read(req)?.id===session.id,'登录已失效')
-  return send(result)
+ const taskId=req.headers['x-recognition']
+ const taskKey=taskId&&JSON.stringify([session.id,taskId])
+ if(req.url==='/stop-recognition'&&req.method==='POST'){
+  recognitions.get(taskKey)?.controller.abort()
+  return send({stopped:true})
  }
- if(req.url==='/ai'){
- if(req.method==='GET')return send({enabled})
- check(req.method==='POST'&&enabled,'本机未开启 AI')
- let body='';req.setEncoding('utf8')
- for await(const chunk of req){body+=chunk;check(body.length<=8000,'请缩短订单')}
- const snapshot=data.p
- const result=await suggest(JSON.parse(body).input,snapshot)
- check(auth.read(req)?.id===session.id)
- check(JSON.stringify(snapshot)===JSON.stringify(data.p),'商品档案已变化，请重新识别')
- return send({...result,catalogAI:true})
+ if(req.url==='/ai'||req.url==='/order-ocr'){
+  if(req.method==='GET'&&req.url==='/ai')return send({enabled})
+  check(req.method==='POST'&&enabled,'本机未开启 AI')
+  const picture=req.url==='/order-ocr'
+  const controller=new AbortController()
+  const task={controller,stage:picture?'正在转写图片':'正在读取原文'}
+  if(taskKey){
+   check(/^[a-zA-Z0-9-]{8,100}$/.test(taskId)&&!recognitions.has(taskKey),'任务编号无效')
+   recognitions.set(taskKey,task)
+  }
+  res.once('close',()=>controller.abort())
+  try{
+   let body=''
+   req.setEncoding('utf8')
+   for await(const chunk of req){
+    body+=chunk
+    check(body.length<=(picture?5600000:8000),picture?'图片过大，请裁剪后重试':'请缩短订单')
+   }
+   controller.signal.throwIfAborted()
+   check(auth.read(req)?.id===session.id,'登录已失效')
+   const snapshot=data.p
+   const result=picture?await transcribe(body,controller.signal):
+    await suggest(JSON.parse(body).input,snapshot,controller.signal,stage=>{task.stage=stage})
+   check(!controller.signal.aborted,'已停止识别')
+   check(auth.read(req)?.id===session.id,'登录已失效')
+   if(!picture)check(JSON.stringify(snapshot)===JSON.stringify(data.p),'商品档案已变化，请重新识别')
+   return send(picture?result:{...result,catalogAI:true})
+  }finally{if(taskKey)recognitions.delete(taskKey)}
+ }
+ if(taskKey&&req.method==='GET'&&req.url==='/api'){
+  const task=recognitions.get(taskKey)
+  if(task)res.setHeader('X-Recognition-Stage',encodeURIComponent(task.stage))
  }
  check(req.url==='/api'&&['GET','POST'].includes(req.method))
  let raw='';req.setEncoding('utf8')

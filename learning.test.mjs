@@ -76,7 +76,7 @@ test('合成留出订单对照：同客户改数量、异客户、异年款',asy
  const d={p:[part],o:[]}
  const cases=[['甲','21测试A1小灯3件'],['乙','21测试A1小灯3件'],['甲','22测试A1小灯3件']]
  let client,raw,lines
- const ctx={learning,d,$:id=>({value:id==='raw'?raw:client}),api:async(_,b)=>{lines=b.lines;return false},prod:()=>part,toast:assert.fail}
+ const ctx={recognition:null,learning,d,$:id=>({value:id==='raw'?raw:client}),api:async(_,b)=>{lines=b.lines;return false},prod:()=>part,toast:assert.fail}
  for(const name of ['rank','selectPart','bumperOrder','catalogBlock','createOrder']){
  const start=js.indexOf((name==='createOrder'?'async ':'')+'function '+name+'(')
  vm.runInNewContext(js.slice(start,js.indexOf(name==='selectPart'?'\n':'\n}',start)+1+(name==='selectPart'?0:1)),ctx)
