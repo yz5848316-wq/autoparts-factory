@@ -92,7 +92,7 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
 .part{padding:16px;border:1px solid #eff3f9;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px}
 .part .row{margin-top:auto}
 .part strong{color:#c14d19}
-.part button{padding:0;width:38px;height:38px;border-radius:50%;font-size:21px}
+.part .stepper button{padding:0;width:38px;height:38px;border-radius:50%;font-size:21px}
 #basket{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #basket button:disabled{opacity:.55;cursor:default}
 @media(max-width:620px){
@@ -107,10 +107,10 @@ html,body,button,a,label,.click,nav,main,dialog,#parts,#groups,.part,input,selec
 button{-webkit-user-select:none;user-select:none}
 @media screen and (max-width:900px){
  input,select,textarea{font-size:16px}
- .part button{width:44px;height:44px;flex-shrink:0}
+ .part .stepper button{width:44px;height:44px;flex-shrink:0}
  .part .row{gap:5px}
 
- .part button:active{transform:scale(.94)}
+ .part .stepper button:active{transform:scale(.94)}
 }
 @media screen and (max-width:900px) and (min-height:500px){
  html:has(#shop:not([hidden])){overflow:hidden}
@@ -135,14 +135,28 @@ button{-webkit-user-select:none;user-select:none}
  #shop>small{font-size:11px;line-height:1.3}
 }
 .part .stepper{display:inline-flex;min-width:152px;justify-content:flex-end;align-items:center;gap:4px;margin-left:auto}
-.part .qty{width:56px;height:44px;border-radius:9px;font-size:16px;font-weight:600;background:#f1f6ff;color:#134fab}
+.part .stepper .qty{width:56px;height:44px;border-radius:9px;font-size:16px;font-weight:600;background:#f1f6ff;color:#134fab}
 #qtyDialog{width:min(92%,360px);overflow-wrap:anywhere}
 #qtyInput{font-size:24px;text-align:center;width:100%;margin:12px 0}
 #qtyDialog button{flex:1}
+button.productPhoto{position:relative;display:block;flex:none;width:84px;height:64px;padding:4px;border:1px solid #e2e9f1;border-radius:10px;background:white;overflow:hidden;cursor:zoom-in}
+.productPhoto img{display:block;width:100%;height:100%;object-fit:contain}
+.productPhoto span{position:absolute;bottom:4px;right:4px;background:#152743db;color:white;padding:2px 7px;border-radius:10px;font-size:12px}
+#parts .productPhoto{width:100%;height:clamp(116px,18dvh,174px);padding:8px}
+#parts .part{min-width:0}
+#parts .part .row{flex-wrap:wrap}
+.pickRow{display:flex;gap:8px;align-items:center}
+.pickRow .choose{flex:1;min-width:0;overflow-wrap:anywhere}
+#photoView{width:min(96vw,1080px);padding:0;max-height:94dvh;overscroll-behavior:contain}
+#photoView::backdrop{background:#0b172bcc}
+#photoView .row{position:sticky;top:0;background:white;padding:12px;border-bottom:1px solid #e2e9f1}
+#photoView img{display:block;width:100%;height:auto;max-height:74dvh;object-fit:contain;margin:12px auto}
+#photoView img+img{border-top:1px solid #e2e9f1}
 #qtyError{color:#b22;min-height:24px}
 </style>
 <header><b>汽配工厂　<span class="badge">V0.5 开发</span></b><nav id="nav"></nav><small id="online">连接中</small><select id="role" aria-label="操作人"><option>妈妈</option><option>爸爸</option></select></header>
 <main id="app"><section><h2>已连到 Mac</h2>正在加载配件台。如果一直停在这里，请用 Safari 打开并检查是否允许 JavaScript。</section></main><footer>局域网体验版 · 本地账套 · AI 仅手动触发 · 与智慧记独立</footer><dialog id="box"></dialog>
+<dialog id="photoView" aria-labelledby="photoTitle" onclick="if(event.target===this)this.close()" onclose="this.replaceChildren()"></dialog>
 <dialog id="qtyDialog" aria-labelledby="qtyTitle">
  <form onsubmit="event.preventDefault();applyQty()">
   <h2 id="qtyTitle">输入数量</h2><b id="qtyPart"></b>
@@ -517,18 +531,32 @@ async function loadPhotos(file){
    if(Array.isArray(images)&&images.length&&images.every(v=>typeof v==='string'&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(v)))found.set(x.id,images)
   }
   if(!found.size){if(file)toast('没有匹配的商品图片');return}
+  for(const images of productPhotos.values())for(const url of images)URL.revokeObjectURL(url)
   productPhotos=found
   if(page==='商品'&&$('items'))rows()
   if(page==='开单'&&manual&&$('parts'))drawShop()
   if(file)toast('本页已加载 '+found.size+' 款商品图片')
  }catch{toast('商品图片包读取失败')}
 }
+// 同一张图在搜索、加减数量及放大时复用，避免反复拼接整包图片。
+function photoURL(images,i){
+ if(!images[i].startsWith('blob:')){
+  const bytes=Uint8Array.from(atob(images[i]),c=>c.charCodeAt(0))
+  images[i]=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
+ }
+ return images[i]
+}
 function productThumb(x){
  const images=productPhotos.get(x.id)
- return images?`<button type="button" style="padding:3px;background:white" data-product="${esc(x.id)}" onclick="showProduct(this.dataset.product)" aria-label="查看商品图片"><img loading="lazy" style="width:76px;height:54px;object-fit:contain" src="data:image/jpeg;base64,${images[0]}" alt="">${images.length>1?'<small>'+images.length+' 张</small>':''}</button>`:''
+ return images?`<button type="button" class="productPhoto" data-product="${esc(x.id)}" onclick="showProduct(this.dataset.product)" aria-label="放大查看${esc(x.name)}"><img loading="lazy" decoding="async" src="${photoURL(images,0)}" alt=""><span>${images.length>1?images.length+' 张 · ':''}放大</span></button>`:''
 }
 function showProduct(id){
- modal('<h2>'+esc(prod(id).name)+'</h2>'+productPhotos.get(id).map(v=>'<img class="wide" alt="商品图片" src="data:image/jpeg;base64,'+v+'">').join(''))
+ const view=$('photoView'),images=productPhotos.get(id),x=prod(id)
+ if(!images||!x)return
+ view.innerHTML='<div class="row"><b id="photoTitle" class="space">'+esc(x.name)+'</b>'+btn('关闭',"$('photoView').close()")+'</div>'+
+ images.map((_,i)=>`<img alt="商品图 ${i+1} / ${images.length}" src="${photoURL(images,i)}">`).join('')
+ view.showModal()
+ view.scrollTop=0
 }
 function partCard(x,q){
  const step=(symbol,n)=>`<button class="${n>0?'blue':'sel'}" data-id="${esc(x.id)}" aria-label="${n>0?'增加':'减少'}${esc(x.name)}" onclick="stepCart(this.dataset.id,${n})">${symbol}</button>`
@@ -952,7 +980,7 @@ function pick(i){
 }
 function choices(i){
  const q=$('search').value.trim(),word=ord().lines[i]?.word||''
- $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')).join('')||'没有找到配件'
+ $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>'<div class="pickRow">'+productThumb(x)+btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')+'</div>').join('')||'没有找到配件'
 }
 function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1});if(lines[i].ai&&lines[i].p!==id){
  const paired=sharedSides(prod(id).name)

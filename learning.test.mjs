@@ -108,9 +108,12 @@ test('历史按同客户已确认单去重，跨车型和规格不加权，俗�
 
 test('商品图按商品编号匹配，支持多图，忽略无关及无效数据',async()=>{
  const js=readFileSync('index.html','utf8')
- const ctx={d:{p:[{id:'a'},{id:'b'}]},page:'总览',toast:()=>{},esc:String}
+ const ctx={d:{p:[{id:'a'},{id:'b'}]},page:'总览',toast:()=>{},esc:String,Blob,URL,atob}
  const ui=vm.runInNewContext(js.slice(js.indexOf('let productPhotos='),js.indexOf('function partCard('))+';({loadPhotos,productThumb})',ctx)
  await ui.loadPhotos({text:async()=>JSON.stringify({a:['/9j/AAAA','/9j/BBBB'],b:['bad'],c:['/9j/AAAA']})})
- assert.match(ui.productThumb({id:'a'}),/2 张/)
+ const thumb=ui.productThumb({id:'a'})
+ assert.match(thumb,/2 张/)
+ assert.match(thumb,/class="productPhoto".*showProduct.*src="blob:/)
+ assert.equal(ui.productThumb({id:'a'}),thumb)
  for(const id of ['b','c'])assert.equal(ui.productThumb({id}),'')
 })
