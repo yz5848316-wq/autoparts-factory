@@ -100,5 +100,42 @@ globalThis.learning=(()=>{
   const label=h?'此客户买过 '+h.count+' 单'+(h.order?' · 最近单号 '+h.order:''):''
   return {bonus:(similar?40:0)+(b===a?80:0)+(match&&model.length?20:0)+(match&&h?Math.min(8,h.count*2):0),label}
  }
- return {record,states,lookup,review,related,history,evidence}
+ // 先查完整货号，再分离数量，避免把货号尾数当作件数。
+ function codeKey(value){return String(value??'').normalize('NFKC').trim().toUpperCase()}
+ function codeOrder(raw,products){
+  const index=new Map()
+  for(const x of products){
+   const key=codeKey(x.code)
+   if(key)index.set(key,index.has(key)?null:x)
+  }
+  let found=false
+  const items=raw.split(/[，,、。；;\n]+/).map(s=>s.trim()).filter(Boolean).map(word=>{
+   const input=codeKey(word).replace(/^(?:编号\/货号|商品编码|货号|编号|编码)[:：]?\s*/,'')
+   let key=input,q=0,unit='',label=''
+   if(!index.has(key)){
+    const m=input.match(/^(.+?)(?:\s*[×*X]\s*|\s+)(\d{1,4})\s*(件|个|对|只|套|台|支|张|根|条|片|盏|块)?$/)
+    if(m){
+     key=m[1].trim();q=Number(m[2]);unit=m[3]||''
+     if(!index.has(key)){
+      const split=key.match(/^(\S+)\s+(.+)$/)
+      if(split&&index.has(split[1])){key=split[1];label=split[2]}
+     }
+    }
+   }
+   const coded=index.has(key)
+   const looksLikeCode=/^(?:货号|商品编码|编号|编码)|^[A-Z]{1,5}[-]?\d{5,}/i.test(word)
+   found||=coded||looksLikeCode
+   const x=index.get(key)
+   const names=products.filter(p=>codeKey(p.name)===key)
+   const match=coded?x:!looksLikeCode&&names.length===1?names[0]:null
+   const conflict=!!label&&codeKey(match?.name)!==label
+   const auto=!!match&&match.price!=null&&q>0&&!conflict
+   return {word,q,unit,side:'',auto,conflict,candidates:match?[{x:match}]:[],
+    reason:conflict?'货号与品名不一致':coded&&!x?'货号重复':!match?'未唯一匹配':!q?'请填写数量':match.price==null?'请补售价':coded?'货号匹配':'品名匹配'}
+  })
+  if(!found)return null
+  if(/取消|改量|改到|改为|改成|不要|不用|延后/.test(raw))return {items:[],notes:['货号单含取消或改量，请先整理为最终清单']}
+  return {items,byCode:true,notes:[]}
+ }
+ return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey}
 })()

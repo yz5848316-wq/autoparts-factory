@@ -52,7 +52,7 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
   const n=await r.json();assert(!n.error,n.error);d=n
  }
  await post('catalog',{type:'c',name:'合成甲'})
- await post('catalog',{type:'p',name:'测试件',price:2})
+ await post('catalog',{type:'p',name:'测试件',price:2,origin:'B-1',code:'Q001',saleUnit:'只'})
  await post('backup')
  const snapshot=d.snapshots[0]
  const fields={client:d.c[0].id,lines:[{word:'别称',q:2,p:d.p[0].id,name:'测试件',price:2,ai:true,side:'',unit:'件'}]}
@@ -63,8 +63,13 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
  assert.equal(d.learning.length,1);assert.equal(d.entries.length,1)
  assert.equal(d.entries[0].amount,400)
  const before=d.entries
+ const item=d.p[0]
+ await post('catalog',{...item,type:'p',code:'Q002',origin:'B-2',saleUnit:'件'})
+ const saved=d.o[0].lines[0]
+ assert.deepEqual([saved.code,saved.origin,saved.saleUnit],['Q001','B-1','只'])
+ const beforePrint=d.learning
  await post('print',{id:confirm.id,v:2})
- assert.deepEqual(d.entries,before);assert.equal(d.learning.length,1)
+ assert.deepEqual(d.entries,before);assert.deepEqual(d.learning,beforePrint)
  await post('review',{index:0,action:'撤销'})
  assert.deepEqual(d.entries,before)
  await post('restore',{snapshot,password})
@@ -139,7 +144,7 @@ test('选货车型折叠分组区分 PLUS、共用件和未识别件，分类可
 test('开单导入仅唯一匹配，名称编码冲突不选，识图按形状相似度排序',()=>{
  const js=readFileSync('index.html','utf8')
  const {orderMatch,shapeDistance}=vm.runInNewContext(js.slice(js.indexOf('function orderMatch('),js.indexOf('function mapOrder('))+
-  js.slice(js.indexOf('function shapeDistance('),js.indexOf('function orderImage('))+';({orderMatch,shapeDistance})')
+  js.slice(js.indexOf('function shapeDistance('),js.indexOf('function orderImage('))+';({orderMatch,shapeDistance})',{learning})
  const products=[{id:'a',name:'甲',code:'A'},{id:'b',name:'乙',code:'B'}]
  assert.equal(orderMatch(products,'甲','A'),'a')
  assert.equal(orderMatch(products,'','B'),'b')
@@ -149,4 +154,33 @@ test('开单导入仅唯一匹配，名称编码冲突不选，识图按形状�
  const shape=[1,0,1,1]
  assert.equal(shapeDistance(shape,shape),0)
  assert.ok(shapeDistance(shape,[1,.1,1,1])<shapeDistance(shape,[0,1,0,0]))
+})
+
+test('货号优先，保留前导零，数量分隔，冲突和未知项不自动选',()=>{
+ const p=[{name:'示例前杠',id:'a',code:'B000123',price:3},{name:'示例灯',id:'b',code:'00042',price:5}]
+ const order=s=>learning.codeOrder(s,p)
+ const rows=order('ｂ０００１２３ × 3只，00042 2件').items
+ assert.deepEqual(rows.map(x=>[x.candidates[0].x.id,x.q,x.auto]),[['a',3,true],['b',2,true]])
+ assert.equal(order('B000123').items[0].q,0)
+ assert.equal(order('B000123 示例前杠 5').items[0].auto,true)
+ assert.equal(order('B000123 示例灯 5').items[0].auto,false)
+ assert.equal(order('B000123 3，取消').items.length,0)
+ assert.equal(order('B000124 3').items[0].auto,false)
+ assert.equal(order('普通文字要货'),null)
+ p.push({...p[0],code:'b000123'})
+ assert.equal(order('B000123 2').items[0].auto,false)
+})
+test('销售单中文金额、缺省产地、快照货号、分页与单次总计',()=>{
+ const js=readFileSync('index.html','utf8')
+ const {upperYuan,salesSheet}=vm.runInNewContext(js.slice(js.indexOf('function upperYuan('),js.indexOf('let paperPrefs='))+';({upperYuan,salesSheet})',
+  {paperPrefs:{slip:true},bins:[[]],binFor:()=>0,client:()=>'',d:{},prod:()=>({name:'示例件',code:'B2',origin:'新'}),esc:v=>String(v??'')})
+ assert.equal(upperYuan(100010005),'壹佰万零壹佰元零伍分')
+ assert.equal(upperYuan(10000000000),'壹亿元整')
+ assert.equal(upperYuan(105),'壹元零伍分')
+ const html=salesSheet({id:1,time:1,lines:Array(19).fill({name:'示例件',code:'B1',origin:'',price:1.05,q:3})})
+ assert.equal(html.split('编号/货号').length,3)
+ assert.equal(html.split('合计：').length,2)
+ assert.match(html,/伍拾玖元捌角伍分/)
+ assert.match(html,/<td><\/td><td>B1<\/td>/)
+ assert.doesNotMatch(html,/B2/)
 })

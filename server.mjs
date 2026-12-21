@@ -91,6 +91,10 @@ function apply(d,b){
  for(const line of o.lines){
  const x=d.p.find(p=>p.id===line.p);check(x,'请先确定全部配件')
  check(x.price!==null,'请先补全商品售价')
+ check(line.code==null||line.code===(x.code||''),'商品货号已变化，请重新选择')
+ line.code=x.code||''
+ line.origin=x.origin||''
+ line.saleUnit=x.saleUnit||''
  line.cat=x.cat
  check(x.price===line.price&&x.name===line.name,'商品已更新，请重新选择')
  }
@@ -107,6 +111,11 @@ function apply(d,b){
 }
 // 任务只存在于当前进程，按会话和单次请求隔离，不写账套。
 const recognitions=new Map()
+let salesTitle='销售单'
+try{
+ const title=readFileSync((process.env.TESTDB??'试用.sqlite')+'.title','utf8').trim()
+ if(title&&title.length<=60)salesTitle=title
+}catch(e){if(e.code!=='ENOENT')console.warn('未能读取本机单据抬头')}
 const handler=async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('X-Frame-Options','DENY')
@@ -232,7 +241,7 @@ const handler=async(req,res)=>{
  if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice,automatic})
  const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
  const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
- send({...visible,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ send({...visible,salesTitle,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
 network.listen(handler,(url,local)=>{

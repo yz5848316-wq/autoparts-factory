@@ -17,7 +17,7 @@ export function catalog(d,b){
  Object.assign(y,{name,code})
  if(type==='p'){
  valid(b.price===null||Number.isFinite(b.price)&&b.price>=0&&b.price<1e7&&Math.abs(b.price*100-Math.round(b.price*100))<0.00001,'售价须为非负数，最多两位小数')
- Object.assign(y,{price:b.price,alias:txt(b.alias,500),cat:txt(b.cat,40)})
+ Object.assign(y,{origin:txt(b.origin??y.origin,24),saleUnit:txt(b.saleUnit??y.saleUnit,8),price:b.price,alias:txt(b.alias,500),cat:txt(b.cat,40)})
  }
  if(!x)a.unshift(y)
  return y

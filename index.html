@@ -345,12 +345,12 @@ async function addEntry(){
  }catch(e){toast(e.message)}
 }
 const formats={
- p:['商品名称','商品编码','规格型号','售价','分类','别名'],c:['客户名称','编码'],s:['供应商名称','编码'],
+ p:['商品名称','商品编码','规格型号','售价','分类','别名','产地','单位'],c:['客户名称','编码'],s:['供应商名称','编码'],
  our:['日期','单位名称','业务类型','金额','单号','摘要']
 }
 formats.our.push('数量','单价')
 formats.their=formats.our
-const synonym={'数量':'出货数量|销售数量|件数|实收数量','单价':'价格|成交单价|销售单价','商品名称':'品名|名称|配件名称|货品名称|商品名','商品编码':'编号|货号|商品编号|编码|配件编码|货品编码','售价':'单价|零售价|销售价|销售单价|标准售价|价格','规格型号':'规格|型号|车型','分类':'类别|商品类别|商品分类','客户名称':'名称|客户|单位名称','供应商名称':'名称|供应商|单位名称','单位名称':'客户|供应商|客户名称|供应商名称|往来单位|单位','日期':'业务日期|出货日期|单据日期|交易日期','业务类型':'业务|类型|单据类型|项目','金额':'发生额|合计金额|变动金额|金额（元）|本次金额','单号':'单据编号|凭证号|订单号|单据号','摘要':'商品名称|备注|明细|说明'}
+const synonym={'数量':'出货数量|销售数量|件数|实收数量','单价':'价格|成交单价|销售单价','商品名称':'品名|名称|配件名称|货品名称|商品名','商品编码':'编号/货号|零件号|编号|货号|商品编号|编码|配件编码|货品编码','售价':'单价|零售价|销售价|销售单价|标准售价|价格','规格型号':'规格|型号|车型','分类':'类别|商品类别|商品分类','客户名称':'名称|客户|单位名称','供应商名称':'名称|供应商|单位名称','单位名称':'客户|供应商|客户名称|供应商名称|往来单位|单位','日期':'业务日期|出货日期|单据日期|交易日期','业务类型':'业务|类型|单据类型|项目','金额':'发生额|合计金额|变动金额|金额（元）|本次金额','单号':'单据编号|凭证号|订单号|单据号','摘要':'商品名称|备注|明细|说明'}
 function writeBook(title,sheets){
  const w=XLSX.utils.book_new()
  for(const [name,rows] of Object.entries(sheets)){
@@ -367,7 +367,7 @@ function exportBook(){
  writeBook(x.name+year+'年度对账',{汇总:summary,我方流水:rows(x.a),...(x.b.has?{对方账单:rows(x.b),逐笔对账:[['状态','我方日期','类型','单号','摘要','金额','对方日期','类型','单号','摘要','金额'],...x.diff.map(([a,b,t])=>[t,...detail(a),...detail(b)])]}:{})})
 }
 function dumpCatalog(){
- writeBook('工厂基础资料',{商品:[formats.p,...d.p.map(x=>[x.name,x.code,'',x.price,x.cat,x.alias])],客户:[formats.c,...d.c.map(x=>[x.name,x.code])],供应商:[formats.s,...d.s.map(x=>[x.name,x.code])]})
+ writeBook('工厂基础资料',{商品:[formats.p,...d.p.map(x=>[x.name,x.code,'',x.price,x.cat,x.alias,x.origin,x.saleUnit])],客户:[formats.c,...d.c.map(x=>[x.name,x.code])],供应商:[formats.s,...d.s.map(x=>[x.name,x.code])]})
 }
 let workbook,table=[],pending=null
 const ops={batch:'导入',backup:'备份',restore:'恢复',entry:'记账',catalog:'档案变动',new:'新草稿',confirm:'确认出货',save:'修改订单',print:'标记打印'}
@@ -480,9 +480,9 @@ function prepare(){
  }else{
  if(!a)throw Error('缺少名称')
  r={name:a+(t==='p'&&c&&!a.includes(c)?' '+c:''),code:b}
- if(t==='p'){r.price=e===''?null:cents(e)/100;r.cat=f;r.alias=g;if(r.price<0)throw Error('售价不能为负')}
+ if(t==='p'){r.price=e===''?null:cents(e)/100;r.cat=f;r.alias=g;r.origin=qty;r.saleUnit=unit;if(r.price<0)throw Error('售价不能为负')}
  if(d[t].some(x=>x.name===r.name||b&&x.code===b)||rows.some(x=>x.name===r.name||b&&x.code===b))throw Error('重名或重码，请核对规格')
- out.push([r.name,b,t==='p'?r.price??'待补价':'',r.cat,r.alias])
+ out.push([r.name,b,t==='p'?r.price??'待补价':'',r.cat,r.alias,r.origin,r.saleUnit])
  }
  const key=JSON.stringify(r);if(seen.has(key))throw Error('重复行，请核对单号或摘要')
  seen.add(key);rows.push(r)
@@ -531,7 +531,7 @@ function orderExcel(){
  }
 }
 function orderMatch(products,name,code){
- const hits=products.filter(x=>(!name||x.name===name)&&(!code||x.code===code))
+ const hits=products.filter(x=>(!name||x.name===name)&&(!code||learning.codeKey(x.code)===learning.codeKey(code)))
  return (name||code)&&hits.length===1?hits[0].id:''
 }
 function mapOrder(ws,out){
@@ -540,7 +540,7 @@ function mapOrder(ws,out){
  if(range.e.r>=5100||range.e.c>=256)throw Error('请裁剪到 5100 行、256 列以内')
  range.s={r:0,c:0}
  const rows=XLSX.utils.sheet_to_json(ws,{header:1,range,raw:false,defval:'',blankrows:true})
- const fields=[['商品名称',/^(商品名称|产品名称|配件名称|品名|商品|产品|配件|名称|零件名称|货品名称)$/],['商品编码',/^(商品编码|货号|编号|编码|零件号|配件编号|产品编号|SKU)$/i],['数量',/^(数量|订货数量|出货数量|件数|需求数量|订单数量|采购数量)$/]]
+ const fields=[['商品名称',/^(商品名称|产品名称|配件名称|品名|商品|产品|配件|名称|零件名称|货品名称)$/],['商品编码',/^(编号\/货号|商品编码|货号|编号|编码|零件号|配件编号|产品编号|SKU)$/i],['数量',/^(数量|订货数量|出货数量|件数|需求数量|订单数量|采购数量)$/]]
  const pick=(r,re)=>r.findIndex(v=>re.test(String(v).trim()))
  const first=rows.findIndex(r=>pick(r,fields[2][1])>=0&&fields.slice(0,2).some(([,re])=>pick(r,re)>=0))
  out.innerHTML='<label>表头行 <input type="number" min="1" value="'+(first+1||1)+'"></label><div></div><section></section>'
@@ -615,7 +615,7 @@ function reviewOrder(list,out,customer){
  const asText=document.createElement('button')
  asText.textContent='按名称和数量转文字开单'
  asText.onclick=()=>{
-  const lines=list.filter(item=>item.element.isConnected).map(item=>[item.name||item.code,item.element.querySelector('input').value.trim()].filter(Boolean).join(' '))
+  const lines=list.filter(item=>item.element.isConnected).map(item=>[item.code,item.name,item.element.querySelector('input').value.trim()].filter(Boolean).join(' '))
   useOrderText(lines.join('\n'))
  }
  out.append(error,asText,ok)
@@ -881,7 +881,7 @@ function render(){
  if(page==='总览')return overview()
  if(['往来','对账'].includes(page))return finance(page==='对账')
  if(page==='开单'){
- app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row note" id="recognitionBar" style="position:sticky;top:6px;z-index:5;background:#edf4ff" hidden><span class="space" role="status"></span><button style="color:#a12424" onclick="stopRecognition()">停止识别</button></div><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">手写或印刷要货单 · 只在本机识别，请核对漏行、左右和数量。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview" style="width:100%;max-height:48vh;object-fit:contain"><div id="ocrStatus" role="status"></div><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" id="textAI" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row note" id="recognitionBar" style="position:sticky;top:6px;z-index:5;background:#edf4ff" hidden><span class="space" role="status"></span><button style="color:#a12424" onclick="stopRecognition()">停止识别</button></div><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">手写或印刷要货单 · 只在本机识别，请核对漏行、左右和数量。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview" style="width:100%;max-height:48vh;object-fit:contain"><div id="ocrStatus" role="status"></div><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">可输入货号 × 数量（如 A00123 × 2），多项用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" id="textAI" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
  shopMode(manual)
  if(mode){$('nick').oninput=recommend;recommend()}
  }else if(page==='订单'){
@@ -1027,10 +1027,11 @@ function rank(word,c,mem){
  return d.p.map(x=>{
  const n=norm(x.name).replace(/\s/g,''),alias=(x.alias||'').split(/[,，;；、]/).filter(Boolean).some(a=>norm(a.trim())===w),score=[...w].filter(t=>n.includes(t)).length
  const evidence=learning.evidence(word,x,purchases.get(x.id))
- return {...x,historyLabel:evidence.label,match:n===w||alias,score:score+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
+ const codeHit=!!x.code&&learning.codeKey(x.code)===learning.codeKey(word)
+ return {...x,historyLabel:evidence.label,match:codeHit||n===w||alias,score:score+(codeHit?10000:0)+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
  }).sort((a,b)=>b.score-a.score)
 }
-function selectPart(l,x){Object.assign(l,{p:x.id,price:x.price,name:x.name,cat:x.cat})}
+function selectPart(l,x){Object.assign(l,{p:x.id,price:x.price,name:x.name,cat:x.cat,code:x.code||''})}
 function aiCandidates(word,side,purchases){
  const norm=s=>s.normalize('NFKC').replace(/保险杠/g,'杠').replace(/[\s()、-]/g,'').toLowerCase()
  const w=norm(word)
@@ -1069,6 +1070,12 @@ function showExactPart(){
  stopRecognition()
  const panel=$('aiPanel')
  if(panel){panel.replaceChildren();panel.dataset.stale='1'}
+ const coded=learning.codeOrder?.($('raw').value,d.p)
+ if(coded){
+  $('exactPart').textContent=coded.items.slice(0,6).map(l=>l.reason+' · '+(l.candidates[0]?.x.name||l.word)+(l.q?' × '+l.q:'')).join('；')||coded.notes[0]
+  $('exactPart').className='note'
+  return
+ }
  const item=bumperOrder($('raw').value.trim())
  const target=$('exactPart')
  target.textContent=!item?'':item.auto?
@@ -1146,7 +1153,7 @@ async function previewAI(button){
  panel.dataset.stale=''
  try{
  const precise=bumperOrder(raw)
- let result=precise?{items:[precise]}:catalogBlock(raw)
+ let result=learning.codeOrder?.(raw,d.p)||(precise?{items:[precise]}:catalogBlock(raw))
  if(!result){
  result=await recognize(job,'/ai',JSON.stringify({input:raw}),250000)
  if(recognition!==job)return
@@ -1155,24 +1162,25 @@ async function previewAI(button){
  const {items,error}=result
  if(!panel.isConnected||panel.dataset.stale)return
  if(error||!items?.length){panel.textContent=error||result.notes?.join(' · ')||'未识别到有效配件，请修改原文或使用规则识别';return}
+ const previewRev=d.rev
  const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
  form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
  const {word,side,q,unit}=precise
  const suggested=prod(precise.product)
- const m=learning.lookup(d,previewClient,raw,{word,side,unit})
+ const m=result.byCode?null:learning.lookup(d,previewClient,raw,{word,side,unit})
  const auto=(!m||!m.blocked&&m.p===(result.catalogAI?suggested?.id:precise.candidates?.[0]?.x.id))&&(result.catalogAI?!precise.conflict&&!!suggested&&suggested.price!==null&&(!side||sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R')):precise.auto)
  let candidates=precise.candidates??aiCandidates(word,side,purchases)
- if(result.catalogAI){
+ if(result.catalogAI||result.byCode){
  const list=[suggested,prod(precise.alternative),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
  if(m?.prior&&result.catalogAI)candidates.sort((a,b)=>Number(b.x.id===m.p)-Number(a.x.id===m.p))
- const hint=result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
+ const hint=result.byCode?precise.reason:result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
  return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
- <small data-purchase></small><select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&(!result.catalogAI||x.id===suggested.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
+ <small data-purchase></small><select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&x.id===(result.catalogAI?suggested.id:precise.candidates[0].x.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
  <div class="row"><select aria-label="方向">${['','左','右'].map(v=>`<option value="${v}" ${side===v?'selected':''}>${v||'方向未指定'}</option>`).join('')}</select>
  <input aria-label="数量" type="number" inputmode="numeric" min="1" max="9999" required placeholder="数量" style="width:90px" value="${q||''}">
  <input aria-label="单位" ${precise.checkPack?'required pattern=".*\\S.*"':''} maxlength="8"  style="width:74px" placeholder="单位" value="${esc(unit)}">
@@ -1189,6 +1197,7 @@ async function previewAI(button){
  }
  form.onsubmit=async e=>{
  e.preventDefault()
+ if(result.byCode&&d.rev!==previewRev)return toast('数据已变化，请重新核对货号')
  if(previewClient!==$('client').value)return toast('客户已变化，请重新识别')
  if(source.value.trim()!==raw)return toast('原文已变化，请重新识别')
  if(busy)return toast('正在同步，请稍后再试')
@@ -1218,9 +1227,10 @@ async function createOrder(){
  const raw=$('raw').value.trim(),client=$('client').value
  if(!d.p.length)return toast('请先导入商品或新建商品档案')
  if(!raw)return toast('先输入订单或填入示例')
- const block=catalogBlock(raw)
+ const block=learning.codeOrder?.(raw,d.p)||catalogBlock(raw)
  if(!block&&/改成|改为|改到|不要了|取消|不用了/.test(raw))return toast('改量或取消项未能对应，请先预览或整理为最终清单')
- if(block&&!block.items.length)return toast('没有待下单配件，请核对取消项')
+ if(block&&!block.items.length)return toast(block.notes?.[0]||'没有待下单配件，请核对取消项')
+ if(block?.byCode&&block.items.some(i=>!i.auto))return toast('请核对货号、名称和数量。示例：A00123 × 2')
  if(block?.items.some(i=>!i.auto))return toast('有规格或价格待核对，请使用本地 AI 预览或手动选货')
  const lines=block?block.items.map(({word,q,side,unit,candidates})=>{
  const l={word,q,side,unit,ai:true}
@@ -1240,6 +1250,7 @@ async function createOrder(){
  return l
  })
  for(const l of lines){
+ if(block?.byCode)continue
  const m=learning.lookup(d,client,raw,l)
  if(!m)continue
  if(m.blocked||l.p&&l.p!==m.p){delete l.p;delete l.price;delete l.name;delete l.cat}
@@ -1291,14 +1302,73 @@ function grouped(o,draw){
  return '<div class="row bin"><b class="space">'+esc(bins[j][0])+'</b>'+(pending?'<span class="tag warn">'+pending+' 项待核</span>':'')+'<b>'+items.length+' 项 · '+qty+' 件</b></div>'+items.map(({x,i})=>draw(x,i)).join('')
  }).join('')
 }
-let paperPrefs={prices:true,boxes:true,large:true,note:''}
+function upperYuan(cents){
+ const digits='零壹贰叁肆伍陆柒捌玖'
+ const whole=String(Math.floor(cents/100))
+ let text='',zero=false
+ for(let i=0;i<whole.length;i++){
+  const n=+whole[i],place=whole.length-i-1
+  if(n){
+   if(zero&&text)text+='零'
+   text+=digits[n]+['','拾','佰','仟'][place%4]
+   zero=false
+  }else zero=true
+  if(place&&place%4===0&&Number(whole.slice(Math.max(0,i-3),i+1)))text+=['','万','亿','万亿'][place/4]
+ }
+ const j=Math.floor(cents/10)%10,f=cents%10
+ return (text||'零')+'元'+(j?digits[j]+'角':'')+(f?(!j&&text?'零':'')+digits[f]+'分':j?'':'整')
+}
+function salesSheet(o){
+ const date=new Date(o.issued||o.time).toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})
+ const serial='XS-'+o.id
+ const fmt=n=>(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+ let sum=0,qty=0
+ const rows=bins.flatMap((_,k)=>o.lines.filter(x=>binFor(x)===k)).map((x,i)=>{
+  const price=Math.round(x.price*100),amount=price*x.q
+  sum+=amount;qty+=x.q
+  const current=prod(x.p)
+  const legacy=current?.name===x.name?current:null
+  return `<tr><td>${i+1}</td><td>${esc(x.origin??legacy?.origin)}</td><td>${esc(x.code??legacy?.code)}</td>
+  <td class="desc">${esc(x.name)}${x.side?' · '+esc(x.side)+'侧':''}</td><td>${x.q}</td><td>${esc(x.unit||x.saleUnit||legacy?.saleUnit||'件')}</td>
+  <td>${fmt(price)}</td><td>${fmt(amount)}</td><td></td></tr>`
+ })
+ const pageSize=paperPrefs.slip?18:38
+ const pages=Math.ceil(rows.length/pageSize)
+ const tables=Array.from({length:pages},(_,page)=>{
+  const start=page*pageSize
+  return `<table><colgroup>
+${[5,6,14,29,7,7,9,11,12].map(n=>'<col style="width:'+n+'%">').join('')}</colgroup>
+ <thead><tr><th colspan="9"><div class="heading">${esc(d.salesTitle||'销售单')}</div><div class="meta"><span>客户名称：${esc(client(o.client))}</span><span>单据编号：${esc(serial)}</span><span>单据日期：${date}${pages>1?`　${page+1}/${pages}`:''}</span></div></th></tr>
+ <tr>${['序号','产地','编号/货号','商品名称','数量','单位','单价','金额','备注'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead>
+ <tbody>${rows.slice(start,start+pageSize).join('')}</tbody>${page+1===pages?`<tbody class="end"><tr class="summary"><td class="desc" colspan="4">合计：${upperYuan(sum)}</td><td>${qty}</td><td colspan="2"></td><td>${fmt(sum)}</td><td></td></tr>
+ <tr><td colspan="9" class="foot"><div class="meta"><span>本单实收：____________</span><span>备注：${esc(paperPrefs.note)}</span><b>本单应收：${fmt(sum)}</b></div></td></tr>
+ <tr><td colspan="9" class="foot"><div class="meta"><span>销售电话：${esc(paperPrefs.phone)}</span><span>签收人：________________</span></div></td></tr>
+ ${paperPrefs.footer?'<tr><td colspan="9" class="foot">'+esc(paperPrefs.footer)+'</td></tr>':''}</tbody>`:'<tbody><tr><td colspan="9" class="foot">接下页</td></tr></tbody>'}</table>`
+ }).join('')
+ return `<article id="paper" class="invoice"><style>
+ @page{size:${paperPrefs.slip?'241mm 140mm':'A4'};margin:${paperPrefs.slip?'5mm 14mm':'12mm'}}
+ #paper.invoice{color:#111;font:9.5pt/1.2 "Songti SC","SimSun",serif;font-variant-numeric:tabular-nums}
+ #paper.invoice table{width:100%;table-layout:fixed;border-collapse:collapse;margin:0}
+ #paper.invoice th,#paper.invoice td{color:#111;background:white;text-align:center;border:.65pt solid #111;padding:.4mm .55mm;height:4.6mm;overflow-wrap:anywhere;font-size:9pt;line-height:1.18}
+ #paper.invoice .desc{text-align:left}
+ #paper.invoice thead tr:first-child th{border:0;padding:0 0 1.4mm;font-weight:400}
+ #paper.invoice .heading{font:bold 17pt/1.25 "Songti SC",serif;margin-bottom:1.6mm}
+ #paper.invoice .meta{display:flex;justify-content:space-between;gap:3mm;text-align:left;font-size:9.5pt}
+ #paper.invoice .end{break-inside:avoid;break-before:avoid}
+ #paper.invoice .foot{padding:1.6mm 0 0;border:none;text-align:left}
+ #paper.invoice .summary td{font-weight:bold}
+ @media screen{#paper.invoice{display:block;overflow:auto;padding:14px 0;margin-top:10px}#paper.invoice table{min-width:790px}}
+ @media print{#paper.invoice table+table{break-before:page}}
+ </style>${tables}</article>`
+}
+let paperPrefs={invoice:true,slip:true,phone:'',footer:'',prices:true,boxes:true,large:true,note:''}
 try{Object.assign(paperPrefs,JSON.parse(localStorage.getItem('factory.paper.v1')||'{}'))}catch{}
 function paperSettings(){
  const check=(k,t)=>'<p><label><input type="checkbox" id="'+k+'" '+(paperPrefs[k]?'checked':'')+'> '+t+'</label></p>'
- modal('<h2>分类打印偏好</h2>'+check('slip','横向两联纸（试排 241 × 140 mm）')+'<small>复写纸打印 1 份，两联内容相同。请先核对纸张尺寸。</small>'+check('prices','显示单价和金额（取消后只印拿货单）')+check('boxes','每行留出手写勾选框')+check('large','加大配件名和数量')+'<label>固定拿货提醒<input id="tip" class="wide" maxlength="60" placeholder="例如：装车前核对左右件" value="'+esc(paperPrefs.note)+'"></label><p class="sub">保存在此浏览器，适用于之后的打印。</p>'+btn('保存偏好','storePaper()','blue wide'))
+ modal('<h2>打印偏好</h2>'+check('invoice','含价时使用九列销售单（取消后使用原分类版）')+check('slip','横向两联纸（试排 241 × 140 mm）')+'<small>复写纸打印 1 份，两联内容相同。请先核对纸张尺寸。</small>'+check('prices','显示单价和金额（取消后只印拿货单）')+check('boxes','原分类版留手写勾选框')+check('large','原分类版加大配件名和数量')+'<label>销售电话<input class="wide" id="printPhone" maxlength="32" value="'+esc(paperPrefs.phone)+'"></label><label>销售单页脚说明<input class="wide" id="printFooter" maxlength="160" value="'+esc(paperPrefs.footer)+'"></label><label>固定备注 / 拿货提醒<input id="tip" class="wide" maxlength="60" placeholder="例如：装车前核对左右件" value="'+esc(paperPrefs.note)+'"></label><p class="sub">保存在此浏览器，适用于之后的打印。</p>'+btn('保存偏好','storePaper()','blue wide'))
 }
 function storePaper(){
- paperPrefs={slip:$('slip').checked,prices:$('prices').checked,boxes:$('boxes').checked,large:$('large').checked,note:$('tip').value.trim()}
+ paperPrefs={invoice:$('invoice').checked,phone:$('printPhone').value.trim(),footer:$('printFooter').value.trim(),slip:$('slip').checked,prices:$('prices').checked,boxes:$('boxes').checked,large:$('large').checked,note:$('tip').value.trim()}
  try{localStorage.setItem('factory.paper.v1',JSON.stringify(paperPrefs))}catch{toast('仅本次打开有效')}
  closeBox();detail()
 }
@@ -1324,6 +1394,7 @@ function landscapeSheet(o){
 }
 
 function sheet(o){
+ if(paperPrefs.prices&&paperPrefs.invoice)return salesSheet(o)
  if(paperPrefs.slip)return landscapeSheet(o)
  const {prices,boxes,large,note}=paperPrefs
  const qty=a=>a.reduce((n,l)=>n+l.q,0)
@@ -1337,7 +1408,7 @@ function sheet(o){
  }).join('')+'<div style="display:inline-block;width:100%;vertical-align:top"><div class="paperEnd">单号 #'+o.id+'　'+esc(client(o.client))+'<div class="paperMeta"><b>全单合计　'+o.lines.length+' 项 / '+qty(o.lines)+' 件</b><b>'+(prices?total(o):'')+'</b></div><p>拿货人 ______________　　复核人 ______________</p></div></div></article>'
 }
 function paperActions(o){
- return '<div class="row">'+btn('打印分类'+(paperPrefs.prices?'销售单':'拿货单'),'window.print()','blue')+btn('打印偏好','paperSettings()')+(o.status===1?btn('标记已打印','markPrinted()'):'')+'</div><small>'+(paperPrefs.slip?'横向两联试排 · 打印 1 份':'普通纸')+' · 按类别排列 · '+(paperPrefs.prices?'含价格':'不含价格')+'。'+(o.status===1?'确认出纸后再标记已打印。':'可按需补打。')+'</small>'+sheet(o)
+ return '<div class="row">'+btn('打印'+(paperPrefs.prices?'销售单':'分类拿货单'),'window.print()','blue')+btn('打印偏好','paperSettings()')+(o.status===1?btn('标记已打印','markPrinted()'):'')+'</div><small>'+(paperPrefs.slip?'横向两联试排 · 打印 1 份':'普通纸')+' · 按类别排列 · '+(paperPrefs.prices?'含价格':'不含价格')+'。'+(o.status===1?'确认出纸后再标记已打印。':'可按需补打。')+'</small>'+sheet(o)
 }
 function detail(){
  const extra=new Set(ord().lines.map(x=>x.cat).filter(c=>c&&!defaults.some(a=>a[0]===c)))
@@ -1434,17 +1505,17 @@ function rows(){
  const arr=type==='mem'?[...d.mem,...d.nick]:d[type]
  $('items').innerHTML=arr.map(x=>{
  const name=x.c?client(x.c)+' · '+(x.word||x.name):x.name
- const sub=x.c?(x.p?'上次选择 '+prod(x.p)?.name:'微信昵称'):[x.code,x.cat,x.alias,type==='p'?money(x.price):''].filter(Boolean).join(' · ')
+ const sub=x.c?(x.p?'上次选择 '+prod(x.p)?.name:'微信昵称'):[x.code,x.origin,x.saleUnit,x.cat,x.alias,type==='p'?money(x.price):''].filter(Boolean).join(' · ')
  return (name+sub).toLowerCase().includes($('find').value.trim().toLowerCase())?'<div class="line row">'+(type==='p'?productThumb(x):'')+'<div class="space">'+esc(name)+'<small>'+esc(sub)+'</small></div>'+(x.c?'':btn('编辑',"editItem('"+type+"','"+x.id+"')"))+'</div>':''
  }).join('')||'<p>暂无记录</p>'
 }
 function editItem(type,id=''){
  const x=d[type].find(x=>x.id===id)
- modal('<p>名称<input id="itemName" class="wide" value="'+esc(x?.name)+'"></p>'+'<p>编码<input id="code" class="wide" value="'+esc(x?.code)+'"></p>'+(type==='p'?'<p>分类<input class="wide" id="cat" placeholder="留空按名称归类" value="'+esc(x?.cat)+'"></p><p>别名<input class="wide" id="alias" placeholder="逗号分隔" value="'+esc(x?.alias)+'"></p><p>统一售价<input class="wide" id="price" type="number" value="'+(x?.price??'')+'"></p>':'')+btn('保存',"record('"+type+"','"+id+"',false)",'blue')+(id?btn('删除',"record('"+type+"','"+id+"',true)"):''))
+ modal('<p>名称<input id="itemName" class="wide" value="'+esc(x?.name)+'"></p>'+'<p>编码<input id="code" class="wide" value="'+esc(x?.code)+'"></p>'+(type==='p'?'<div class="fields"><label>产地<input class="wide" id="originCode" maxlength="24" value="'+esc(x?.origin)+'"></label><label>单位<input class="wide" id="saleUnit" maxlength="8" placeholder="默认件" value="'+esc(x?.saleUnit)+'"></label></div><p>分类<input class="wide" id="cat" placeholder="留空按名称归类" value="'+esc(x?.cat)+'"></p><p>别名<input class="wide" id="alias" placeholder="逗号分隔" value="'+esc(x?.alias)+'"></p><p>统一售价<input class="wide" id="price" type="number" value="'+(x?.price??'')+'"></p>':'')+btn('保存',"record('"+type+"','"+id+"',false)",'blue')+(id?btn('删除',"record('"+type+"','"+id+"',true)"):''))
 }
 async function record(type,id,remove){
  if(remove&&!confirm('确认删除这条档案？'))return
- if(await api('catalog',{type,id,remove,name:$('itemName').value.trim(),code:$('code').value,cat:$('cat')?.value,alias:$('alias')?.value,price:$('price')?.value?Number($('price').value):null})){closeBox();render()}
+ if(await api('catalog',{type,id,remove,name:$('itemName').value.trim(),code:$('code').value,origin:$('originCode')?.value,saleUnit:$('saleUnit')?.value,cat:$('cat')?.value,alias:$('alias')?.value,price:$('price')?.value?Number($('price').value):null})){closeBox();render()}
 }
 let lastNotice=0
 if(identity){
