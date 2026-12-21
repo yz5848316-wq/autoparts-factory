@@ -1,6 +1,6 @@
 import './learning.js'
 import {post,batch,catalog,stock} from './ledger.mjs'
-import {suggest,enabled} from './ai.mjs'
+import {suggest,enabled,transcribe} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
 import {access} from './access.mjs'
@@ -141,6 +141,16 @@ const handler=async(req,res)=>{
   try{photos=JSON.parse(readFileSync(file,'utf8'))}
   catch(e){if(e.code==='ENOENT')return send({});return send({error:'商品图片包读取失败'})}
   return send(Object.fromEntries(data.p.filter(x=>Array.isArray(photos?.[x.id])).map(x=>[x.id,photos[x.id]])))
+ }
+ if(req.url==='/order-ocr'){
+  check(req.method==='POST'&&enabled,'本机未开启 AI')
+  let image=''
+  req.setEncoding('ascii')
+  for await(const chunk of req){image+=chunk;check(image.length<=5600000,'图片过大，请裁剪后重试')}
+  check(auth.read(req)?.id===session.id,'登录已失效')
+  const result=await transcribe(image)
+  check(auth.read(req)?.id===session.id,'登录已失效')
+  return send(result)
  }
  if(req.url==='/ai'){
  if(req.method==='GET')return send({enabled})

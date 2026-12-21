@@ -58,3 +58,21 @@ test('含套装说明的商品疑似拆套换算时清空数量和单位',()=>{
  assert.equal(r.items[0].unit,'')
  assert.match(r.notes[0],/包装/)
 })
+
+test('清单图片仅发送给本机，保留待核标记，拒绝截断和空结果',async t=>{
+ const {transcribe}=await import('./ai.mjs')
+ const image='/9j/AAAA'
+ let finish='stop',lines=['模拟盖板 2 件','模拟支架 【待核】只']
+ t.mock.method(globalThis,'fetch',async(url,{body,redirect})=>{
+  assert.equal(url,'http://127.0.0.1:11434/api/chat')
+  assert.equal(redirect,'error')
+  assert.deepEqual(JSON.parse(body).messages[1].images,[image])
+  return {ok:true,json:async()=>({done_reason:finish,message:{content:JSON.stringify({lines})}})}
+ })
+ await assert.rejects(transcribe('x'),/图片/)
+ assert.equal((await transcribe(image)).text,lines.join('\n'))
+ finish='length'
+ await assert.rejects(transcribe(image),/未完整/)
+ finish='stop';lines=[]
+ await assert.rejects(transcribe(image),/未完整/)
+})

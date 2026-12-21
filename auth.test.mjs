@@ -37,6 +37,7 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  const admin=browser(),staff=browser(),second=browser(),family=browser()
  assert.equal((await fetch(url+'/api')).status,401)
  assert.equal((await fetch(url+'/ai')).status,401)
+ assert.equal((await fetch(url+'/order-ocr',{method:'POST'})).status,401)
  assert.deepEqual(await admin.auth('init',{name:'管理',next:password}),{})
  await admin.login('管理')
  for(const [name,level] of [['员工','开单员'],['家人','经营']])

@@ -396,14 +396,14 @@ async function restore(){
   if(await api('restore',{snapshot,password})){files();toast('已恢复，请其他设备刷新页面')}
  }
 }
-async function readOrderFile(file){
+async function readOrderFile(file,bookFiles=false){
  if(file.size>12000000)throw Error('文件过大，请拆分为 12 MB 以内')
  let raw=await file.arrayBuffer()
  if(/\.csv$/i.test(file.name)){
  let txt=new TextDecoder().decode(raw)
  if(txt.includes('�'))txt=new TextDecoder('gb18030').decode(raw)
  return XLSX.read(txt,{type:'string',raw:true})
- }else return XLSX.read(raw,{type:'array',cellDates:true,sheetRows:5101})
+ }else return XLSX.read(raw,{type:'array',cellDates:true,sheetRows:5101,bookFiles})
 }
 async function loadTable(el){
  workbook=null;table=[];pending=null;$('chooseSheet').innerHTML='';mapping()
@@ -513,8 +513,9 @@ function orderExcel(){
   if(!file.files.length)return
   file.disabled=true
   try{
-   const book=await readOrderFile(file.files[0])
+   const book=await readOrderFile(file.files[0],true)
    sheets.innerHTML='<label>工作表<select class="wide">'+book.SheetNames.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('')+'</select></label>'
+   embeddedLists(book,sheets)
    const select=sheets.querySelector('select')
    select.onchange=()=>{
     try{mapOrder(book.Sheets[book.SheetNames[select.value]],out)}
@@ -545,6 +546,20 @@ function mapOrder(ws,out){
   const r=rows[Number(line.value)-1]
   if(!r){mapping.textContent='请填写有效表头行';return}
   mapping.innerHTML=fields.map(([label,re])=>'<label>'+label+'<select class="wide"><option value="-1">未选择</option>'+r.map((v,i)=>`<option value="${i}" ${i===pick(r,re)?'selected':''}>${XLSX.utils.encode_col(i)} · ${esc(v)}</option>`).join('')+'</select></label>').join('')+'<button>预览订单</button>'
+  const free=document.createElement('button')
+  free.textContent='读取单列清单文字'
+  free.onclick=()=>{
+   const col=Number(mapping.querySelector('select').value)
+   if(col<0)return alert('请先在商品名称中选择清单文字列，表头下一行开始读取')
+   const lines=[]
+   for(let i=+line.value;i<rows.length;i++){
+    const cell=ws[XLSX.utils.encode_cell({r:i,c:col})]
+    if(cell?.f||cell?.t==='e')return alert('请先将公式转为值并排除错误')
+    if(rows[i][col])lines.push(String(rows[i][col]).trim())
+   }
+   if(confirm('仅读取所选商品名称列的 '+lines.length+' 行文字，忽略其他列。请确认该列包含数量，且属于同一客户。'))useOrderText(lines.join('\n'))
+  }
+  mapping.append(free)
   mapping.onchange=()=>preview.replaceChildren()
   mapping.querySelector('button').onclick=()=>{
    try{
@@ -588,11 +603,18 @@ function reviewOrder(list,out,customer){
   const fill=()=>{if(sel.dataset.full)return;sel.dataset.full='1';for(const x of d.p)if(x.id!==item.id)add(x)}
   sel.onfocus=sel.onpointerdown=fill
   row.querySelector('button').onclick=()=>row.remove()
+  item.element=row
   out.append(row)
  }
  const error=document.createElement('p'),ok=document.createElement('button')
  error.setAttribute('role','alert');ok.textContent='核对并加入选货';ok.className='blue wide'
- out.append(error,ok)
+ const asText=document.createElement('button')
+ asText.textContent='按名称和数量转文字开单'
+ asText.onclick=()=>{
+  const lines=list.filter(item=>item.element.isConnected).map(item=>[item.name||item.code,item.element.querySelector('input').value.trim()].filter(Boolean).join(' '))
+  useOrderText(lines.join('\n'))
+ }
+ out.append(error,asText,ok)
  ok.onclick=()=>{
   try{
    if(rev!==d.rev||busy)throw Error('请等待同步完成后重新预览')
@@ -854,16 +876,103 @@ function render(){
  if(page==='总览')return overview()
  if(['往来','对账'].includes(page))return finance(page==='对账')
  if(page==='开单'){
- app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">图片只在本机预览，请手填文字及昵称。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview"><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">手写或印刷要货单 · 只在本机识别，请核对漏行、左右和数量。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview" style="width:100%;max-height:48vh;object-fit:contain"><div id="ocrStatus" role="status"></div><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">本地规则识别 · 多项配件可用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" id="textAI" onclick="previewAI(this)">本地 AI 识别 · 先预览</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn('规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
  shopMode(manual)
  if(mode){$('nick').oninput=recommend;recommend()}
  }else if(page==='订单'){
  app.innerHTML='<h1>订单中心</h1><section><div class="row">'+['全部','待确认','待打印','已打印'].map((t,i)=>btn(t,"go('订单',"+(i-1)+")",filter===i-1?'sel':'')).join('')+'</div><p><input class="wide" placeholder="搜索客户、订单号、原话" oninput="query=this.value;$(\'orders\').innerHTML=list()"></p><div id="orders">'+list()+'</div></section>'
  }else catalog()
 }
-function switchMode(m){if(m!==mode){mode=m;render()}}
+function switchMode(m){
+ if(m===mode)return
+ const raw=$('raw').value,customer=$('client').value
+ mode=m;render()
+ $('raw').value=raw;$('client').value=customer;showExactPart()
+}
 function example(){$('raw').value=sample;$('raw').oninput?.()}
-function preview(el){if(el.files[0]){$('preview').src=URL.createObjectURL(el.files[0])}}
+function embeddedLists(book,sheets){
+ const files=Object.entries(book.files||{}).filter(([path])=>/^xl\/media\/[^/]+\.(png|jpe?g)$/i.test(path))
+ if(!files.length)return
+ const picker=document.createElement('details')
+ picker.innerHTML='<summary>工作簿内图片 · '+files.length+' 张（所有工作表）</summary><p>仅选择要货单。图片一次识别一张，不会合并表格行。</p>'
+ sheets.append(picker)
+ picker.ontoggle=()=>{
+  if(!picker.open||picker.querySelector('button'))return
+  for(const [path,entry] of files){
+   const blob=new Blob([entry.content],{type:/png$/i.test(path)?'image/png':'image/jpeg'})
+   const button=document.createElement('button'),image=new Image()
+   image.width=120;image.height=96;image.style.objectFit='contain'
+   image.onload=image.onerror=()=>URL.revokeObjectURL(image.src)
+   image.src=URL.createObjectURL(blob)
+   button.append(image,'识别此图')
+   button.onclick=()=>{if(openTextOrder(true))readListPhoto(blob)}
+   picker.append(button)
+  }
+ }
+}
+function openTextOrder(picture){
+ if(!$('raw'))return false
+ if($('raw').value.trim()&&!confirm('将替换当前微信开单文字，确定继续？'))return false
+ const customer=manual?cartClient:$('client').value
+ if(box.open)closeBox()
+ shopMode(false)
+ switchMode(picture)
+ $('client').value=customer
+ return true
+}
+function useOrderText(text){
+ if(!text.trim()||text.length>3000)return alert('请选择 1–3000 字的订单明细')
+ if(openTextOrder(false))fillOrderText(text)
+}
+function fillOrderText(text){
+ const source=$('raw')
+ source.value=text
+ showExactPart()
+ source.scrollIntoView({block:'center'})
+ if(text.includes('待核'))return toast('请补全待核文字，再点识别')
+ if($('textAI')&&text.length<=1000)previewAI($('textAI'))
+ else toast('已填入文字，请核对后分段或使用规则识别')
+}
+function preview(el){
+ const file=el.files[0]
+ el.value=''
+ if(!file)return
+ if($('raw').value.trim()&&!confirm('新识别结果将替换当前文字，确定继续？'))return
+ readListPhoto(file)
+}
+async function readListPhoto(file){
+ const status=$('ocrStatus'),source=$('raw'),img=$('preview')
+ source.value='';showExactPart()
+ const token=uid(),before=source.value
+ status.dataset.run=token
+ const active=()=>status.isConnected&&status.dataset.run===token
+ status.textContent='正在读取清单…'
+ const url=URL.createObjectURL(file)
+ try{
+  img.src=url
+  await img.decode()
+  if(!active())return
+  if(!d.aiEnabled){status.textContent='本机未开启 AI，可对照图片手填。';return}
+  const canvas=document.createElement('canvas')
+  const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight))
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale))
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale))
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(img,0,0,canvas.width,canvas.height)
+  const body=canvas.toDataURL('image/jpeg',.9).split(',')[1]
+  if(!body||body.length>5600000)throw Error('图片过大，请裁剪')
+  status.textContent='本机 AI 正在逐行转写，暂未保存…'
+  const res=await fetch('/order-ocr',{method:'POST',headers:{'x-key':key,'Content-Type':'text/plain'},body,signal:AbortSignal.timeout(125000)})
+  const result=await res.json()
+  if(!active())return
+  if(result.error||!result.text){status.textContent=result.error||'未读到清单，请重拍';return}
+  if(source.value!==before){status.textContent='输入已修改，未覆盖现有文字。请重新选图。';return}
+  status.textContent=result.text.includes('待核')?'有不清楚的内容，请对照原图修改【待核】。':'已转写，请逐行核对原图和文字，确认有无漏项或误读。'
+  fillOrderText(result.text)
+ }catch{if(active())status.textContent='未能识别，请检查连接或换用清晰的 JPG、PNG 清单。'}
+ finally{URL.revokeObjectURL(url)}
+}
 function options(id){return '<option value="">请选择客户</option>'+d.c.map(c=>'<option value="'+c.id+'" '+(id===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')}
 function recommend(){const n=$('nick').value.trim(),a=d.nick.filter(x=>x.name===n);$('client').value=a.length===1?a[0].c:a.length?'':d.c.find(x=>x.name===n)?.id||''}
 function rank(word,c,mem){
@@ -981,6 +1090,7 @@ function catalogBlock(raw){
  return {items,notes}
 }
 async function previewAI(button){
+ if($('raw').value.includes('待核'))return toast('请先对照原图补全待核文字')
  const previewClient=$('client').value,source=$('raw'),raw=source.value.trim(),panel=$('aiPanel')
  if(!raw||raw.length>1000)return toast('请输入 1–1000 字的订单')
  if(!d.p.length)return toast('请先添加商品')
@@ -1057,6 +1167,7 @@ function lineLabel(x){
  return esc(x.name)+(x.ai?esc([x.side&&x.side+'侧',x.unit&&'单位：'+x.unit].filter(Boolean).map(v=>' · '+v).join('')):'')
 }
 async function createOrder(){
+ if($('raw').value.includes('待核'))return toast('请先对照原图补全待核文字')
  const raw=$('raw').value.trim(),client=$('client').value
  if(!d.p.length)return toast('请先导入商品或新建商品档案')
  if(!raw)return toast('先输入订单或填入示例')
