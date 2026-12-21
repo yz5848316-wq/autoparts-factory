@@ -117,3 +117,21 @@ test('商品图按商品编号匹配，支持多图，忽略无关及无效数�
  assert.equal(ui.productThumb({id:'a'}),thumb)
  for(const id of ['b','c'])assert.equal(ui.productThumb({id}),'')
 })
+
+test('选货车型折叠分组区分 PLUS、共用件和未识别件，分类可搜索',()=>{
+ const js=readFileSync('index.html','utf8')
+ const group=vm.runInNewContext(js.slice(js.indexOf('const defaults='),js.indexOf('let byBin='))+
+  js.slice(js.indexOf('function shopModels('),js.indexOf('function pickModel('))+';shelfGroups')
+ const shared={name:'26款极狐S3/EU8前轮内衬'}
+ const parts=[shared,{name:'EU5前杠'},{name:'24款EU5 PLUS大灯'},{name:'U5PLUS机盖'},{name:'测试件',code:'EU5',cat:'紧固件'}]
+ const all=group(parts,'')
+ assert.equal(all.get('').length,5)
+ assert.equal(all.get('EU5').length,1)
+ assert.equal(all.get('EU5PLUS')[0],parts[2])
+ assert.equal(all.get('U5PLUS')[0],parts[3])
+ assert.equal(all.get('未识别车型')[0],parts[4])
+ assert.equal(all.get('极狐 S3')[0],shared)
+ assert.equal(all.get('EU8')[0],shared)
+ assert.equal(group(parts,'车灯').get('')[0],parts[2])
+ assert.equal(group(parts,'紧固件').get('')[0],parts[4])
+})

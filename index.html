@@ -83,10 +83,15 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
 #shop{padding:16px}
 .shopTools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .shopTools>*{min-width:0;width:100%}
-#shelf{display:grid;grid-template-columns:130px minmax(0,1fr);margin:16px 0;border:1px solid #e1e8f3;border-radius:14px;overflow:hidden}
+#shelf{display:grid;grid-template-columns:168px minmax(0,1fr);margin:16px 0;border:1px solid #e1e8f3;border-radius:14px;overflow:hidden}
 #groups,#parts{overflow:auto;height:clamp(280px,49dvh,610px)}
 #groups{background:#f3f6fb}
 #groups button{width:100%;border:0;background:transparent;color:#51657f;border-radius:0;padding:16px 5px}
+#groups button{overflow-wrap:anywhere;padding:12px 4px;font-size:14px}
+#groups .model{font-weight:700;border-bottom:1px solid #dfe7f1}
+#groups .model[aria-expanded=true]{color:#164ea6;background:#dfebff}
+#groups .kind{font-size:13px;padding:10px 4px;background:#fafcff}
+#groups .kind span{color:#657589;font-size:12px}
 #groups .active{background:white;color:#145ade;box-shadow:inset 4px 0 #2367e8}
 #parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));align-content:start}
 .part{padding:16px;border:1px solid #eff3f9;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px}
@@ -97,7 +102,7 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
 #basket button:disabled{opacity:.55;cursor:default}
 @media(max-width:620px){
  #shop{padding:10px}.shopTools{grid-template-columns:1fr}
- #shelf{grid-template-columns:80px minmax(0,1fr);margin:10px 0}
+ #shelf{grid-template-columns:98px minmax(0,1fr);margin:10px 0}
  .part{padding:12px 9px}.part .row,#basket{gap:6px}
  #basket button{padding:10px 7px}#basket strong{font-size:15px}
  #groups,#parts{height:44dvh}
@@ -223,7 +228,7 @@ async function go(p,f=-1){
 }
 role.onchange=()=>{
  if(cart.size&&!confirm('切换操作人会清空未保存的选货，继续吗？')){role.selectedIndex=1-role.selectedIndex;return}
- cart.clear();cartClient='';group=-1;go('总览')}
+ cart.clear();cartClient='';group=-1;shopModel=null;go('总览')}
 function stats(){return ['待确认','待打印','已打印'].map((t,i)=>btn(t+'<strong>'+d.o.filter(o=>o.status===i).length+'</strong>',"go('订单',"+i+")")).join('')}
 function list(limit=Infinity){
  return d.o.filter(o=>(filter<0||o.status===filter)&&(client(o.client)+o.raw+o.id).includes(query)).slice(0,limit).map(o=>'<div class="row line click" onclick="openOrder('+o.id+')"><div class="space"><b>'+esc(client(o.client))+'</b><small>#'+o.id+' · '+o.lines.length+' 项 · '+new Date(o.issued||o.time).toLocaleDateString()+'</small><small>'+esc(d.locks[o.id]?.role?d.locks[o.id].role+' 正在编辑':o.role||'历史样单')+'</small></div>'+btn(['待确认','待打印','已打印'][o.status]+' ›','',o.status?'tag':'tag warn')+'</div>').join('')||'<p>暂无订单</p>'
@@ -485,7 +490,7 @@ async function commitBatch(){
  if(!pending||!confirm('请核对账单方向、日期和金额。确定写入试用账套？'))return
  if(await api('batch',pending)){pending=null;table=[];workbook=null;files();toast('已导入。可在本机备份中回到导入前。')}
 }
-let manual=true,group=-1,cartClient=''
+let manual=true,group=-1,cartClient='',shopModel=null
 const cart=new Map()
 function shopMode(on){
  manual=on
@@ -499,21 +504,61 @@ function shopMode(on){
 function shopPanel(){
  return `<div class="row shopTabs"><button id="manualTab" onclick="shopMode(true)">手动选货</button><button id="wxTab" onclick="shopMode(false)">微信开单</button></div>
  <section id="shop"><div class="shopTools"><select aria-label="选货客户" onchange="cartClient=this.value" id="shopClient">${options(cartClient)}</select>
- <input id="partQuery" type="search" placeholder="搜配件名称、零件号、别名" oninput="group=-1;drawShop(true)"></div>
+ <input id="partQuery" type="search" placeholder="搜车型、配件、零件号" oninput="group=-1;shopModel=null;drawShop(true);$('groups').scrollTop=0"></div>
  <div id="shelf"><div id="groups"></div><div id="parts"></div></div>
  <div id="basket" aria-live="polite"></div><small>刷新会清空选货，生成草稿后保存，确认整单才记账。</small></section>`
 }
+// 只按商品名称归组，零件号和搜索别名不作为适配依据。
+function shopModels(name){
+ const text=name.normalize('NFKC').toUpperCase().replace(/\s+/g,'').replace(/(EU5|U5)P(?!LUS)/g,'$1PLUS')
+ const hits=text.match(/(?<![A-Z0-9])(?:EU5PLUS|EU5|U5PLUS|U5|EU8|S3|T1)(?![A-Z0-9])/g)||[]
+ return hits.length?[...new Set(hits.map(m=>m==='S3'?'极狐 S3':m))]:['未识别车型']
+}
+function shopKind(x){
+ const extra=['支架','内衬','轮毂盖','饰板','亮条','护板','格栅']
+ if(x.cat&&!shopModels(x.cat).some(m=>m!=='未识别车型'))return x.cat
+ return extra.find(k=>x.name.includes(k))||defaults[binFor(x,defaults)][0]
+}
+function shelfGroups(products,query){
+ const models=new Map([['',[]]])
+ const term=query.normalize('NFKC').toLowerCase().replace(/\s+/g,'')
+ for(const x of products){
+  const labels=shopModels(x.name)
+  if(term&&![x.name,x.code,x.alias,shopKind(x),...labels].some(v=>v?.normalize('NFKC').toLowerCase().replace(/\s+/g,'').includes(term)))continue
+  models.get('').push(x)
+  for(const label of labels){
+   if(!models.has(label))models.set(label,[])
+   models.get(label).push(x)
+  }
+ }
+ return models
+}
+function pickModel(button){
+ const next=button.dataset.model
+ shopModel=shopModel===next?null:next
+ group=-1
+ drawShop(true)
+ const active=$('groups').querySelector('[aria-expanded=true]')
+ if(active)$('groups').scrollTop=active.offsetTop-$('groups').offsetTop
+}
 function drawShop(reset=false){
- const term=$('partQuery').value.trim().toLowerCase()
- const items=d.p.filter(x=>[x.name,x.code,x.alias,x.cat].some(v=>v?.toLowerCase().includes(term)))
+ const models=shelfGroups(d.p,$('partQuery').value)
+ if(shopModel!==null&&!models.has(shopModel))shopModel=''
+ const items=models.get(shopModel)||models.get('')
  const groups=new Map([[-1,items]])
  for(const x of items){
- const k=binFor(x,defaults)
- if(!groups.has(k))groups.set(k,[])
- groups.get(k).push(x)
+  const k=shopKind(x)
+  if(!groups.has(k))groups.set(k,[])
+  groups.get(k).push(x)
  }
  if(!groups.has(group))group=-1
- $('groups').innerHTML=[...groups.keys()].sort((a,b)=>a-b).map(k=>btn((k<0?'全部':esc(defaults[k][0]))+'<small>'+groups.get(k).length+'</small>','group='+k+';drawShop(true)',group===k?'active':'')).join('')
+ const labels=[...models.keys()].filter(Boolean).sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))
+ const menu=$('groups')
+ menu.innerHTML=['',...labels].map(label=>{
+  const open=shopModel===label
+  return `<button class="model" data-model="${esc(label)}" aria-expanded="${open}" onclick="pickModel(this)">${esc(label||'全部车型')} ${open?'▾':'▸'}<small>${models.get(label).length} 款</small></button>`+
+   (open?[...groups].map(([k,rows])=>`<button class="kind${group===k?' active':''}" data-kind="${esc(k)}" onclick="group=this.dataset.kind==='-1'?-1:this.dataset.kind;drawShop(true)">${esc(k===-1?'全部配件':k)} <span>${rows.length}</span></button>`).join(''):'')
+ }).join('')
  $('parts').innerHTML=groups.get(group).map(x=>partCard(x,cart.get(x.id)?.q||0)).join('')|| (d.p.length?'<p>没有匹配的配件</p>':btn('先添加商品',"go('商品')"))
  if(reset)$('parts').scrollTop=0
  let count=0,cents=0
@@ -613,7 +658,7 @@ async function draftCart(){
  }
  const raw=('手动选货 · '+lines.map(l=>l.name+' × '+l.q).join('，')).slice(0,3000)
  if(await api('new',{raw,client:cartClient,lines})){
- cart.clear();cartClient='';group=-1;current=d.result;last=Date.now();render();scrollTo(0,0)
+ cart.clear();cartClient='';group=-1;shopModel=null;current=d.result;last=Date.now();render();scrollTo(0,0)
  }
 }
 function render(){
