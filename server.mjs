@@ -135,6 +135,13 @@ const handler=async(req,res)=>{
  if(req.url==='/learning.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('learning.js'))}
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
  check(req.headers['x-key']===session.id,'账号已切换，请刷新页面')
+ if(req.method==='GET'&&req.url==='/product-photos'){
+  const file=(process.env.TESTDB??'试用.sqlite')+'.photos.json'
+  let photos
+  try{photos=JSON.parse(readFileSync(file,'utf8'))}
+  catch(e){if(e.code==='ENOENT')return send({});return send({error:'商品图片包读取失败'})}
+  return send(Object.fromEntries(data.p.filter(x=>Array.isArray(photos?.[x.id])).map(x=>[x.id,photos[x.id]])))
+ }
  if(req.url==='/ai'){
  if(req.method==='GET')return send({enabled})
  check(req.method==='POST'&&enabled,'本机未开启 AI')

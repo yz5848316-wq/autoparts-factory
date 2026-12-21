@@ -506,9 +506,33 @@ function drawShop(reset=false){
  for(const {x,q} of cart.values()){count+=q;cents+=Math.round(x.price*100)*q}
  $('basket').innerHTML=`<button class="sel" onclick="showCart()" ${count?'':'disabled'}>已选 ${count} ▴</button><strong class="space">${money(cents/100)}</strong><button class="blue" onclick="draftCart()" ${count?'':'disabled'}>生成草稿 →</button>`
 }
+let productPhotos=new Map()
+async function loadPhotos(file){
+ try{
+  const pack=file?JSON.parse(await file.text()):await (await fetch('/product-photos',{headers:{'x-key':key}})).json()
+  if(pack.error)throw Error()
+  const found=new Map()
+  for(const x of d.p){
+   const images=pack[x.id]
+   if(Array.isArray(images)&&images.length&&images.every(v=>typeof v==='string'&&/^\/9j\/[A-Za-z0-9+/=]+$/.test(v)))found.set(x.id,images)
+  }
+  if(!found.size){if(file)toast('没有匹配的商品图片');return}
+  productPhotos=found
+  if(page==='商品'&&$('items'))rows()
+  if(page==='开单'&&manual&&$('parts'))drawShop()
+  if(file)toast('本页已加载 '+found.size+' 款商品图片')
+ }catch{toast('商品图片包读取失败')}
+}
+function productThumb(x){
+ const images=productPhotos.get(x.id)
+ return images?`<button type="button" style="padding:3px;background:white" data-product="${esc(x.id)}" onclick="showProduct(this.dataset.product)" aria-label="查看商品图片"><img loading="lazy" style="width:76px;height:54px;object-fit:contain" src="data:image/jpeg;base64,${images[0]}" alt="">${images.length>1?'<small>'+images.length+' 张</small>':''}</button>`:''
+}
+function showProduct(id){
+ modal('<h2>'+esc(prod(id).name)+'</h2>'+productPhotos.get(id).map(v=>'<img class="wide" alt="商品图片" src="data:image/jpeg;base64,'+v+'">').join(''))
+}
 function partCard(x,q){
  const step=(symbol,n)=>`<button class="${n>0?'blue':'sel'}" data-id="${esc(x.id)}" aria-label="${n>0?'增加':'减少'}${esc(x.name)}" onclick="stepCart(this.dataset.id,${n})">${symbol}</button>`
- return `<div class="part"><b>${esc(x.name)}</b><small>${esc([x.code,x.cat].filter(Boolean).join(' · '))}</small><div class="row"><strong class="space">${money(x.price)}</strong>${x.price===null?'<small>请在商品档案补价</small>':`<span class="stepper">${q?step('−',-1):''}<button class="qty" data-id="${esc(x.id)}" aria-label="输入数量 ${esc(x.name)}" onclick="editQty(this.dataset.id)">${q}</button>${step('＋',1)}</span>`}</div></div>`
+ return `<div class="part">${productThumb(x)}<b>${esc(x.name)}</b><small>${esc([x.code,x.cat].filter(Boolean).join(' · '))}</small><div class="row"><strong class="space">${money(x.price)}</strong>${x.price===null?'<small>请在商品档案补价</small>':`<span class="stepper">${q?step('−',-1):''}<button class="qty" data-id="${esc(x.id)}" aria-label="输入数量 ${esc(x.name)}" onclick="editQty(this.dataset.id)">${q}</button>${step('＋',1)}</span>`}</div></div>`
 }
 function editQty(id){
  const item=cart.get(id),x=item?.x||prod(id)
@@ -986,7 +1010,7 @@ async function shipStock(id,rev){
 function catalog(){
  if(page==='学习中心')return center()
  const type=page==='商品'?'p':page==='客户'?'c':page==='供应商'?'s':'mem'
- app.innerHTML='<div class="row"><h1 class="space">'+page+' · '+d[type].length+'</h1>'+(type==='p'&&!clerk?btn('库存与采购','warehouse()'):'')+(type==='mem'?'':btn('新增'+page,"editItem('"+type+"')",'blue'))+'</div><section><input id="find" class="wide" placeholder="输入名称、编号或叫法" oninput="rows()"><div id="items"></div></section>'
+ app.innerHTML='<div class="row"><h1 class="space">'+page+' · '+d[type].length+'</h1>'+(type==='p'?'<label>加载图片包<input type="file" accept=".json" onchange="if(this.files[0])loadPhotos(this.files[0])" hidden></label>':'')+(type==='p'&&!clerk?btn('库存与采购','warehouse()'):'')+(type==='mem'?'':btn('新增'+page,"editItem('"+type+"')",'blue'))+'</div><section><input id="find" class="wide" placeholder="输入名称、编号或叫法" oninput="rows()"><div id="items"></div></section>'
  rows()
 }
 function rows(){
@@ -995,7 +1019,7 @@ function rows(){
  $('items').innerHTML=arr.map(x=>{
  const name=x.c?client(x.c)+' · '+(x.word||x.name):x.name
  const sub=x.c?(x.p?'上次选择 '+prod(x.p)?.name:'微信昵称'):[x.code,x.cat,x.alias,type==='p'?money(x.price):''].filter(Boolean).join(' · ')
- return (name+sub).toLowerCase().includes($('find').value.trim().toLowerCase())?'<div class="line row"><div class="space">'+esc(name)+'<small>'+esc(sub)+'</small></div>'+(x.c?'':btn('编辑',"editItem('"+type+"','"+x.id+"')"))+'</div>':''
+ return (name+sub).toLowerCase().includes($('find').value.trim().toLowerCase())?'<div class="line row">'+(type==='p'?productThumb(x):'')+'<div class="space">'+esc(name)+'<small>'+esc(sub)+'</small></div>'+(x.c?'':btn('编辑',"editItem('"+type+"','"+x.id+"')"))+'</div>':''
  }).join('')||'<p>暂无记录</p>'
 }
 function editItem(type,id=''){
@@ -1023,7 +1047,7 @@ if(!key){
  app.innerHTML='<section><h2>手机已连到 Mac</h2><p>局域网连接正常。请扫描 Mac 上的完整二维码，或粘贴带 # 的完整链接。</p><input class="wide" id="access" placeholder="粘贴完整链接或连接码"><p><button class="blue" id="join">进入配件台</button></p></section>'
  $('join').onclick=()=>{const k=$('access').value.trim().split('#').pop();if(!/^[0-9a-f]{32}$/.test(k))return toast('连接码不完整');location.hash=k;location.reload()}
 }else{
-api()
+api().then(ok=>{if(ok&&identity)loadPhotos()})
 setInterval(async()=>{
  if(busy)return
  if(d&&mine()&&Date.now()-last<240000&&lock().end-Date.now()<23000){if(await api('lock'))return}
