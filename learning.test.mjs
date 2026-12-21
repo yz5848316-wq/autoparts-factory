@@ -135,3 +135,18 @@ test('选货车型折叠分组区分 PLUS、共用件和未识别件，分类可
  assert.equal(group(parts,'车灯').get('')[0],parts[2])
  assert.equal(group(parts,'紧固件').get('')[0],parts[4])
 })
+
+test('开单导入仅唯一匹配，名称编码冲突不选，识图按形状相似度排序',()=>{
+ const js=readFileSync('index.html','utf8')
+ const {orderMatch,shapeDistance}=vm.runInNewContext(js.slice(js.indexOf('function orderMatch('),js.indexOf('function mapOrder('))+
+  js.slice(js.indexOf('function shapeDistance('),js.indexOf('function orderImage('))+';({orderMatch,shapeDistance})')
+ const products=[{id:'a',name:'甲',code:'A'},{id:'b',name:'乙',code:'B'}]
+ assert.equal(orderMatch(products,'甲','A'),'a')
+ assert.equal(orderMatch(products,'','B'),'b')
+ assert.equal(orderMatch(products,'甲','B'),'')
+ assert.equal(orderMatch(products,'',''),'')
+ assert.equal(orderMatch([...products,...products],'乙',''),'')
+ const shape=[1,0,1,1]
+ assert.equal(shapeDistance(shape,shape),0)
+ assert.ok(shapeDistance(shape,[1,.1,1,1])<shapeDistance(shape,[0,1,0,0]))
+})

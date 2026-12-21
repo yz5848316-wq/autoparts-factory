@@ -79,7 +79,7 @@ body,main{padding:0!important;margin:0!important;width:100%;max-width:none;backg
 </style>
 <style>
 #app [hidden]{display:none!important}
-.shopTabs{margin-bottom:16px}.shopTabs button{flex:1;font-size:16px}
+.shopTabs{margin-bottom:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.shopTabs button{flex:1;font-size:16px}
 #shop{padding:16px}
 .shopTools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .shopTools>*{min-width:0;width:100%}
@@ -130,7 +130,7 @@ button{-webkit-user-select:none;user-select:none}
  }
  #app:has(#shop:not([hidden])){padding:6px 8px}
  .shopTabs{margin-bottom:6px;gap:6px}
- .shopTabs button{padding:8px}
+ .shopTabs button{padding:9px 1px;font-size:14px}
  #shop{padding:8px}
  .shopTools{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px}
  .shopTools>*{padding:9px 6px}
@@ -396,17 +396,20 @@ async function restore(){
   if(await api('restore',{snapshot,password})){files();toast('已恢复，请其他设备刷新页面')}
  }
 }
-async function loadTable(el){
- workbook=null;table=[];pending=null;$('chooseSheet').innerHTML='';mapping()
- try{
- const file=el.files[0];if(!file)return
+async function readOrderFile(file){
  if(file.size>12000000)throw Error('文件过大，请拆分为 12 MB 以内')
  let raw=await file.arrayBuffer()
  if(/\.csv$/i.test(file.name)){
  let txt=new TextDecoder().decode(raw)
  if(txt.includes('�'))txt=new TextDecoder('gb18030').decode(raw)
- workbook=XLSX.read(txt,{type:'string',raw:true})
- }else workbook=XLSX.read(raw,{type:'array',cellDates:true,sheetRows:5101})
+ return XLSX.read(txt,{type:'string',raw:true})
+ }else return XLSX.read(raw,{type:'array',cellDates:true,sheetRows:5101})
+}
+async function loadTable(el){
+ workbook=null;table=[];pending=null;$('chooseSheet').innerHTML='';mapping()
+ try{
+ const file=el.files[0];if(!file)return
+ workbook=await readOrderFile(file)
  $('chooseSheet').innerHTML='<p class="row">工作表<select id="sheetNo" onchange="readSheet()">'+workbook.SheetNames.map((t,i)=>'<option value="'+i+'">'+esc(t)+'</option>').join('')+'</select>表头行<input id="rowNo" value="1" type="number" min="1" max="100" class="qty" onchange="mapping()"></p>'
  readSheet()
  }catch(e){toast('文件读取失败：'+e.message)}
@@ -501,8 +504,190 @@ function shopMode(on){
  $('wxTab').className=on?'':'blue'
  if(on)drawShop()
 }
+function orderExcel(){
+ modal(`<h2>导入一张客户订单</h2><p>每次选一个工作表。按本店售价，忽略表内金额。不同客户请分开导入。</p>
+ <input type="file" class="wide" accept=".xlsx,.xls,.csv" id="orderFile"><div id="orderSheet"></div><div id="orderRows"></div>`)
+ const file=$('orderFile'),sheets=$('orderSheet'),out=$('orderRows')
+ file.onchange=async()=>{
+  sheets.replaceChildren();out.replaceChildren()
+  if(!file.files.length)return
+  file.disabled=true
+  try{
+   const book=await readOrderFile(file.files[0])
+   sheets.innerHTML='<label>工作表<select class="wide">'+book.SheetNames.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('')+'</select></label>'
+   const select=sheets.querySelector('select')
+   select.onchange=()=>{
+    try{mapOrder(book.Sheets[book.SheetNames[select.value]],out)}
+    catch(e){out.textContent=e.message}
+   }
+   select.onchange()
+  }catch{out.textContent='读取失败，请检查格式并使用 12 MB 以内的文件。'}
+  finally{file.disabled=false}
+ }
+}
+function orderMatch(products,name,code){
+ const hits=products.filter(x=>(!name||x.name===name)&&(!code||x.code===code))
+ return (name||code)&&hits.length===1?hits[0].id:''
+}
+function mapOrder(ws,out){
+ if(!ws?.['!ref'])throw Error('工作表为空')
+ const range=XLSX.utils.decode_range(ws['!fullref']||ws['!ref'])
+ if(range.e.r>=5100||range.e.c>=256)throw Error('请裁剪到 5100 行、256 列以内')
+ range.s={r:0,c:0}
+ const rows=XLSX.utils.sheet_to_json(ws,{header:1,range,raw:false,defval:'',blankrows:true})
+ const fields=[['商品名称',/^(商品名称|产品名称|配件名称|品名|商品|产品|配件|名称|零件名称|货品名称)$/],['商品编码',/^(商品编码|货号|编号|编码|零件号|配件编号|产品编号|SKU)$/i],['数量',/^(数量|订货数量|出货数量|件数|需求数量|订单数量|采购数量)$/]]
+ const pick=(r,re)=>r.findIndex(v=>re.test(String(v).trim()))
+ const first=rows.findIndex(r=>pick(r,fields[2][1])>=0&&fields.slice(0,2).some(([,re])=>pick(r,re)>=0))
+ out.innerHTML='<label>表头行 <input type="number" min="1" value="'+(first+1||1)+'"></label><div></div><section></section>'
+ const line=out.querySelector('input'),mapping=out.querySelector('div'),preview=out.querySelector('section')
+ function update(){
+  preview.replaceChildren()
+  const r=rows[Number(line.value)-1]
+  if(!r){mapping.textContent='请填写有效表头行';return}
+  mapping.innerHTML=fields.map(([label,re])=>'<label>'+label+'<select class="wide"><option value="-1">未选择</option>'+r.map((v,i)=>`<option value="${i}" ${i===pick(r,re)?'selected':''}>${XLSX.utils.encode_col(i)} · ${esc(v)}</option>`).join('')+'</select></label>').join('')+'<button>预览订单</button>'
+  mapping.onchange=()=>preview.replaceChildren()
+  mapping.querySelector('button').onclick=()=>{
+   try{
+    const cols=[...mapping.querySelectorAll('select')].map(el=>+el.value)
+    const used=cols.filter(i=>i>=0)
+    if(cols[2]<0||used.length<2||new Set(used).size!==used.length)throw Error('请分别选择数量和名称或编码列')
+    const customer=pick(r,/^(客户|客户名|客户名称|购货单位)$/)
+    const clients=new Set()
+    const list=[]
+    for(let i=+line.value;i<rows.length;i++){
+     if(!rows[i].some(v=>String(v).trim()))continue
+     const clientName=String(rows[i][customer]??'').trim()
+     if(clientName)clients.add(clientName)
+     if(clients.size>1)throw Error('检测到多个客户，请按客户拆分后再导入')
+     const [name,code,qty]=cols.map(c=>{
+      if(c<0)return ''
+      const cell=ws[XLSX.utils.encode_cell({r:i,c})]
+      if(cell?.f||cell?.t==='e')throw Error('第 '+(i+1)+' 行含公式或错误，请粘贴为值后再导入')
+      return String(c===cols[2]&&cell?.t==='n'?cell.v:rows[i][c]??'').trim()
+     })
+     list.push({name,code,qty,row:i+1,id:orderMatch(d.p,name,code)})
+    }
+    if(!list.length||list.length>1000)throw Error('每张订单请保留 1–1000 行明细')
+    reviewOrder(list,preview,[...clients][0])
+   }catch(e){preview.textContent=e.message}
+  }
+ }
+ line.oninput=update
+ update()
+}
+function reviewOrder(list,out,customer){
+ const rev=d.rev
+ out.innerHTML=(customer?'<p>表内客户 · '+esc(customer)+'（请在选货页核对客户）</p>':'')+'<b>'+list.length+' 行 · 请核对商品和数量</b><p>只预选唯一精确匹配。合计、备注等非商品行请移除。重复商品累加到已选清单。</p>'
+ for(const item of list){
+  const row=document.createElement('div')
+  row.className='line'
+  row.innerHTML=`<b>第 ${item.row} 行 · ${esc(item.name)} ${esc(item.code)}</b><select class="wide"><option value="">请选择配件</option></select><label>数量 <input inputmode="numeric" size="6" value="${esc(item.qty)}"></label><button>移除此行</button>`
+  const sel=row.querySelector('select')
+  const add=x=>sel.add(new Option(x.name+' · '+money(x.price),x.id))
+  if(item.id){add(prod(item.id));sel.value=item.id}
+  const fill=()=>{if(sel.dataset.full)return;sel.dataset.full='1';for(const x of d.p)if(x.id!==item.id)add(x)}
+  sel.onfocus=sel.onpointerdown=fill
+  row.querySelector('button').onclick=()=>row.remove()
+  out.append(row)
+ }
+ const error=document.createElement('p'),ok=document.createElement('button')
+ error.setAttribute('role','alert');ok.textContent='核对并加入选货';ok.className='blue wide'
+ out.append(error,ok)
+ ok.onclick=()=>{
+  try{
+   if(rev!==d.rev||busy)throw Error('请等待同步完成后重新预览')
+   if(customer&&cartClient&&client(cartClient)!==customer)throw Error('表内客户与选货客户不同，请先核对客户')
+   const next=new Map(cart)
+   const rows=out.querySelectorAll('.line')
+   if(!rows.length)throw Error('请保留订单明细')
+   for(const row of rows){
+    const x=prod(row.querySelector('select').value),v=row.querySelector('input').value.trim()
+    if(!x||x.price===null||!/^\d{1,4}$/.test(v)||+v<1){row.scrollIntoView();throw Error(row.querySelector('b').textContent+' 请核对商品、售价及正整数数量')}
+    const old=next.get(x.id),q=(old?.q||0)+Number(v)
+    if(old&&(old.x.name!==x.name||old.x.price!==x.price))throw Error('已选商品有变化，请先核对')
+    if(q>9999)throw Error(x.name+' 累计超过 9999 件')
+    next.set(x.id,{x,q})
+   }
+   if(next.size>1000)throw Error('整单超过 1000 种商品')
+   if(!confirm('将 '+rows.length+' 行加入已选，合并后共 '+next.size+' 种。请确认同属一个客户且未重复导入。'))return
+   for(const [id,item] of next)cart.set(id,item)
+   closeBox();shopMode(true);showCart()
+  }catch(e){error.textContent=e.message;error.scrollIntoView()}
+ }
+}
+const photoFeatures=new WeakMap()
+async function imageShape(url){
+ const image=new Image()
+ image.src=url
+ await image.decode()
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=64
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,64,64);ctx.drawImage(image,0,0,64,64)
+ const pixels=ctx.getImageData(0,0,64,64).data
+ const border=[0,63,4032,4095].map(i=>pixels.slice(i*4,i*4+3))
+ const bg=[0,1,2].map(c=>border.reduce((n,b)=>n+b[c],0)/4)
+ const mask=new Float32Array(4096)
+ let left=64,right=-1,top=64,bottom=-1
+ for(let i=0;i<4096;i++){
+  const v=Math.hypot(pixels[i*4]-bg[0],pixels[i*4+1]-bg[1],pixels[i*4+2]-bg[2])
+  mask[i]=Math.min(1,v/170)
+  if(v<50)continue
+  const x=i%64,y=i>>6
+  left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+ }
+ if(right<=left||bottom<=top)throw Error('请在纯色背景上拍清配件')
+ const w=right-left+1,h=bottom-top+1
+ const vector=[Math.log(w*image.naturalWidth/(h*image.naturalHeight))]
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+  vector.push(mask[(top+Math.floor((y+.5)*h/16))*64+left+Math.floor((x+.5)*w/16)])
+ }
+ return vector
+}
+function shapeDistance(a,b){
+ let n=18*Math.min(4,(a[0]-b[0])**2)
+ for(let i=1;i<a.length;i++)n+=(a[i]-b[i])**2
+ return n
+}
+function orderImage(){
+ modal(`<h2>拍照找件</h2><p>拍单件正面，尽量用纯色背景。按轮廓和比例查相似图，仅本机处理。请核对车型、左右和规格。</p>
+ <input class="wide" type="file" accept="image/*" id="findImage"><div id="imageMatches" aria-live="polite"></div>`)
+ const input=$('findImage'),out=$('imageMatches')
+ let run=0
+ input.onchange=async()=>{
+  const token=++run,file=input.files[0]
+  if(!file)return
+  if(!productPhotos.size){out.textContent='商品图片尚未加载，请稍后重选或在商品页加载图片包';return}
+  const url=URL.createObjectURL(file),catalog=productPhotos
+  const active=()=>box.open&&out.isConnected&&run===token&&catalog===productPhotos
+  try{
+   out.textContent='正在读取图片…'
+   const target=await imageShape(url),results=[]
+   for(const [id,images] of catalog){
+    if(!active())return
+    const x=prod(id)
+    if(!x)continue
+    const vectors=photoFeatures.get(images)||[]
+    let score=Infinity
+    for(let i=0;i<images.length;i++){
+     try{
+      vectors[i]??=await imageShape(photoURL(images,i))
+      score=Math.min(score,shapeDistance(target,vectors[i]))
+     }catch{continue}
+    }
+    photoFeatures.set(images,vectors)
+    if(Number.isFinite(score))results.push({x,score})
+   }
+   if(!active())return
+   out.innerHTML='<h3>相似候选 · 请手动选择</h3>'+results.sort((a,b)=>a.score-b.score).slice(0,8).map(({x})=>
+    `<div class="pickRow">${productThumb(x)}<div class="space">${esc(x.name)}<small>${money(x.price)}</small></div>${x.price===null?'':`<button data-id="${esc(x.id)}" onclick="closeBox();shopMode(true);editQty(this.dataset.id)">填数量</button>`}</div>`).join('')
+   if(!results.length)out.textContent='没有可用的商品图片'
+  }catch{if(active())out.textContent='无法识别，请换用清晰的单件照片或 JPG、PNG 图片。'}
+  finally{URL.revokeObjectURL(url)}
+ }
+}
 function shopPanel(){
- return `<div class="row shopTabs"><button id="manualTab" onclick="shopMode(true)">手动选货</button><button id="wxTab" onclick="shopMode(false)">微信开单</button></div>
+ return `<div class="shopTabs"><button id="manualTab" onclick="shopMode(true)">手动选货</button><button id="wxTab" onclick="shopMode(false)">微信开单</button><button onclick="orderImage()">拍照找件</button><button onclick="orderExcel()">导入表格</button></div>
  <section id="shop"><div class="shopTools"><select aria-label="选货客户" onchange="cartClient=this.value" id="shopClient">${options(cartClient)}</select>
  <input id="partQuery" type="search" placeholder="搜车型、配件、零件号" oninput="group=-1;shopModel=null;drawShop(true);$('groups').scrollTop=0"></div>
  <div id="shelf"><div id="groups"></div><div id="parts"></div></div>
