@@ -184,3 +184,32 @@ test('销售单中文金额、缺省产地、快照货号、分页与单次总�
  assert.match(html,/<td><\/td><td>B1<\/td>/)
  assert.doesNotMatch(html,/B2/)
 })
+
+test('采购合同保留公式结果，隔离汇总与错误，继续读后续明细',()=>{
+ const js=readFileSync('index.html','utf8')
+ const parse=vm.runInNewContext(js.slice(js.indexOf('function orderMatch('),js.indexOf('function mapOrder('))+';contractItems',{
+  learning,d:{p:[{id:'p',name:'样件',code:'T001'}]},
+  XLSX:{utils:{encode_cell:({r,c})=>String.fromCharCode(65+c)+(r+1)}}
+ })
+ const rows=Array.from({length:25},()=>[])
+ rows[7]=['甲','样件','2']
+ rows[20]=['合计','','2']
+ rows[21]=['付款方式：示例']
+ rows[22]=['甲','样件','']
+ rows[23]=['甲','','1','T001']
+ rows[24]=['甲','样件','3']
+ const ws={C8:{t:'n',f:'1+1',v:2},C21:{f:'SUM(C8:C20)',v:2},C23:{t:'e'},B24:{f:'A1'}}
+ const read=()=>parse(ws,rows,7,[1,3,2],0)
+ const {list}=read()
+ assert.equal(list.length,6)
+ assert.equal(list[0].cached[0],'C8')
+ assert.equal(list[0].qty,'2')
+ assert.equal(list[1].skip,'汇总')
+ assert.equal(list[2].skip,'合同说明')
+ assert.match(list[3].problems[0],/C23/)
+ assert.match(list[4].problems[0],/B24/)
+ assert.equal(list[4].id,'')
+ assert.equal(list[5].id,'p')
+ rows[24][0]='乙'
+ assert.throws(read,/多个客户/)
+})
