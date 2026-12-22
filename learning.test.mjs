@@ -126,7 +126,8 @@ test('商品图按商品编号匹配，支持多图，忽略无关及无效数�
 test('选货车型折叠分组区分 PLUS、共用件和未识别件，分类可搜索',()=>{
  const js=readFileSync('index.html','utf8')
  const group=vm.runInNewContext(js.slice(js.indexOf('const defaults='),js.indexOf('let byBin='))+
-  js.slice(js.indexOf('function shopModels('),js.indexOf('function pickModel('))+';shelfGroups')
+  js.slice(js.indexOf('function shopModels('),js.indexOf('function pickModel('))+';shelfGroups',{learning})
+ assert.equal(group([{name:'样件',code:'T000129/03'}],'T000103').get('').length,1)
  const shared={name:'26款极狐S3/EU8前轮内衬'}
  const parts=[shared,{name:'EU5前杠'},{name:'24款EU5 PLUS大灯'},{name:'U5PLUS机盖'},{name:'测试件',code:'EU5',cat:'紧固件'}]
  const all=group(parts,'')
@@ -224,4 +225,23 @@ test('采购合同保留公式结果，隔离汇总与错误，继续读后续�
  assert.equal(items[3].skip,'')
  assert.equal(items[3].id,'')
  assert.equal(items[3].candidate,'b')
+})
+
+test('斜杠货号按末位或末两位替换，冲突时不自动选货',()=>{
+ const p=[{id:'a',name:'样件',code:'XYZ000127 / 9',price:1}]
+ assert.deepEqual(learning.codeKeys('B000129／03'),['B000129/03','B000129','B000103'])
+ assert.deepEqual(learning.codeKeys('L/R'),['L/R'])
+ assert.equal(learning.matchesCode(p[0].code,'XYZ000128'),false)
+ const order=s=>learning.codeOrder(s,p).items[0]
+ for(const code of ['XYZ000127','xyz000129','XYZ000127／9']){
+  const row=order(code+' 3件')
+  assert.equal(row.auto,true)
+  assert.equal(row.q,3)
+ }
+ const js=readFileSync('index.html','utf8')
+ const match=vm.runInNewContext(js.slice(js.indexOf('function partKey('),js.indexOf('function contractCell('))+';orderMatch',{learning})
+ assert.equal(match(p,'样件','XYZ000129'),'a')
+ p.push({...p[0],id:'b',code:'XYZ000129'})
+ assert.equal(order('XYZ000129 2').auto,false)
+ assert.equal(match(p,'样件','XYZ000129'),'')
 })

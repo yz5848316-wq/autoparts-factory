@@ -102,15 +102,24 @@ globalThis.learning=(()=>{
  }
  // 先查完整货号，再分离数量，避免把货号尾数当作件数。
  function codeKey(value){return String(value??'').normalize('NFKC').trim().toUpperCase()}
+ // 目录缩写仅替换尾数，不推断左右或中间编号。
+ function codeKeys(value){
+  const key=codeKey(value).replace(/\s*\/\s*/g,'/')
+  const m=key.match(/^([A-Z]*\d{5,})\/(\d{1,2})$/)
+  if(!m)return key?[key]:[]
+  return [...new Set([key,m[1],m[1].slice(0,-m[2].length)+m[2]])]
+ }
+ function matchesCode(stored,input){
+  return codeKeys(stored).includes(codeKey(input).replace(/\s*\/\s*/g,'/'))
+ }
  function codeOrder(raw,products){
   const index=new Map()
   for(const x of products){
-   const key=codeKey(x.code)
-   if(key)index.set(key,index.has(key)?null:x)
+   for(const key of codeKeys(x.code))index.set(key,index.has(key)?null:x)
   }
   let found=false
   const items=raw.split(/[，,、。；;\n]+/).map(s=>s.trim()).filter(Boolean).map(word=>{
-   const input=codeKey(word).replace(/^(?:编号\/货号|商品编码|货号|编号|编码)[:：]?\s*/,'')
+   const input=codeKey(word).replace(/\s*\/\s*/g,'/').replace(/^(?:编号\/货号|商品编码|货号|编号|编码)[:：]?\s*/,'')
    let key=input,q=0,unit='',label=''
    if(!index.has(key)){
     const m=input.match(/^(.+?)(?:\s*[×*X]\s*|\s+)(\d{1,4})\s*(件|个|对|只|套|台|支|张|根|条|片|盏|块)?$/)
@@ -137,5 +146,5 @@ globalThis.learning=(()=>{
   if(/取消|改量|改到|改为|改成|不要|不用|延后/.test(raw))return {items:[],notes:['货号单含取消或改量，请先整理为最终清单']}
   return {items,byCode:true,notes:[]}
  }
- return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey}
+ return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey,codeKeys,matchesCode}
 })()

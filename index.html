@@ -601,7 +601,7 @@ function partKey(value){
  return String(value||'').normalize('NFKC').toUpperCase().replace(/\s+/g,'')
 }
 function orderMatch(products,name,code){
- const hits=products.filter(x=>(!name||partKey(x.name)===partKey(name))&&(!code||learning.codeKey(x.code)===learning.codeKey(code)))
+ const hits=products.filter(x=>(!name||partKey(x.name)===partKey(name))&&(!code||learning.matchesCode(x.code,code)))
  return (name||code)&&hits.length===1?hits[0].id:''
 }
 // 仅读取文件保存的结果。无缓存、错误、缺失值留给用户处理。
@@ -640,7 +640,7 @@ function contractItems(ws,rows,start,cols,customer){
   else if(!skip&&afterTotal&&!part&&!code&&!qty&&!problems.length)skip='汇总后无商品明细'
   const customerName=String(row[customer]??'').trim()
   if(!skip&&customerName)clients.add(customerName)
-  const byCode=code?d.p.filter(x=>learning.codeKey(x.code)===learning.codeKey(code)):[]
+  const byCode=code?d.p.filter(x=>learning.matchesCode(x.code,code)):[]
   const blocked=cells.some((c,j)=>j!==2&&c.problem)||(cols[3]>=0&&(!model||!part))
   const id=blocked||code&&byCode.length!==1?'':orderMatch(code?byCode:d.p,name,code)
   const candidate=!id&&byCode.length===1?byCode[0].id:''
@@ -724,6 +724,7 @@ function reviewOrder(list,out,customer){
    else if(x.price===null)issues.push('缺售价')
    if(!/^\d{1,4}$/.test(qty.value.trim())||+qty.value<1)issues.push('请填写 1–9999 的数量')
    const notes=item.cached.length?['已读取公式结果 '+item.cached.join('、')]:[]
+   if(x&&learning.codeKeys(x.code).length>1)notes.push('共用货号 '+x.code+'，请核对左右。加入后同商品数量合并')
    row.classList.toggle('badOrder',!!issues.length)
    row.querySelector('.reason').textContent=[...item.problems,...issues,...notes].join(' · ')
   }
@@ -884,7 +885,7 @@ function shelfGroups(products,query){
  const term=query.normalize('NFKC').toLowerCase().replace(/\s+/g,'')
  for(const x of products){
   const labels=shopModels(x.name)
-  if(term&&![x.name,x.code,x.alias,shopKind(x),...labels].some(v=>v?.normalize('NFKC').toLowerCase().replace(/\s+/g,'').includes(term)))continue
+  if(term&&![x.name,...learning.codeKeys(x.code),x.alias,shopKind(x),...labels].some(v=>v?.normalize('NFKC').toLowerCase().replace(/\s+/g,'').includes(term)))continue
   models.get('').push(x)
   for(const label of labels){
    if(!models.has(label))models.set(label,[])
@@ -1176,7 +1177,7 @@ function rank(word,c,mem){
  return d.p.map(x=>{
  const n=norm(x.name).replace(/\s/g,''),alias=(x.alias||'').split(/[,，;；、]/).filter(Boolean).some(a=>norm(a.trim())===w),score=[...w].filter(t=>n.includes(t)).length
  const evidence=learning.evidence(word,x,purchases.get(x.id))
- const codeHit=!!x.code&&learning.codeKey(x.code)===learning.codeKey(word)
+ const codeHit=!!x.code&&learning.matchesCode(x.code,word)
  return {...x,historyLabel:evidence.label,match:codeHit||n===w||alias,score:score+(codeHit?10000:0)+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
  }).sort((a,b)=>b.score-a.score)
 }
