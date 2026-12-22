@@ -640,12 +640,13 @@ function contractItems(ws,rows,start,cols,customer){
   else if(!skip&&afterTotal&&!part&&!code&&!qty&&!problems.length)skip='汇总后无商品明细'
   const customerName=String(row[customer]??'').trim()
   if(!skip&&customerName)clients.add(customerName)
-  const byCode=code?d.p.filter(x=>learning.matchesCode(x.code,code)):[]
+  const keys=learning.codeKeys(code)
+  const byCode=keys.length?d.p.filter(x=>learning.codeKeys(x.code).some(k=>keys.includes(k))):[]
   const blocked=cells.some((c,j)=>j!==2&&c.problem)||(cols[3]>=0&&(!model||!part))
   const id=blocked||code&&byCode.length!==1?'':orderMatch(code?byCode:d.p,name,code)
-  const candidate=!id&&byCode.length===1?byCode[0].id:''
-  if(code&&!id)problems.push(candidate?'货号唯一匹配，车型或品名需核对':byCode.length?'货号重复，请核对':'商品档案未找到该货号')
-  list.push({name,code,qty,row:i+1,id,candidate,skip,cached,problems,customerName,summary:row.filter(Boolean).join(' · ').slice(0,90)})
+  const recommendations=byCode.map(x=>x.id)
+  if(code&&!id)problems.push(byCode.length===1?'货号匹配，请核对车型和品名':byCode.length?'同号商品有多款，请选择':'商品档案未找到该货号')
+  list.push({name,code,qty,row:i+1,id,recommendations,skip,cached,problems,customerName,summary:row.filter(Boolean).join(' · ').slice(0,90)})
  }
  if(clients.size>1)throw Error('检测到多个客户，请按客户拆分后再导入')
  if(!list.length||list.filter(x=>!x.skip).length>1000)throw Error('每张订单请保留 1–1000 行明细')
@@ -714,8 +715,11 @@ function reviewOrder(list,out,customer){
   row.innerHTML=`<b>第 ${item.row} 行 · ${esc(item.name)} ${esc(item.code)}</b><small class="reason"></small><select class="wide"><option value="">请选择配件</option></select><label>数量 <input inputmode="numeric" size="6" value="${esc(item.qty)}"></label><button>移除此行</button>`
   const sel=row.querySelector('select'),qty=row.querySelector('input')
   const add=x=>sel.add(new Option([x.name,x.code,money(x.price)].filter(Boolean).join(' · '),x.id))
-  if(item.id){add(prod(item.id));sel.value=item.id}
-  const fill=()=>{if(sel.dataset.full)return;sel.dataset.full='1';for(const x of d.p)if(x.id!==item.id)add(x)}
+  const first=new Set(item.recommendations)
+  if(item.id)first.add(item.id)
+  for(const id of first)add(prod(id))
+  sel.value=item.id||''
+  const fill=()=>{if(sel.dataset.full)return;sel.dataset.full='1';for(const x of d.p)if(!first.has(x.id))add(x)}
   sel.onfocus=sel.onpointerdown=fill
   row.querySelector('button').onclick=()=>row.remove()
   const check=()=>{
@@ -728,11 +732,17 @@ function reviewOrder(list,out,customer){
    row.classList.toggle('badOrder',!!issues.length)
    row.querySelector('.reason').textContent=[...item.problems,...issues,...notes].join(' · ')
   }
-  if(item.candidate){
-   const candidate=prod(item.candidate),use=document.createElement('button')
-   use.textContent='确认使用同货号商品 · '+candidate.name
-   use.onclick=()=>{fill();sel.value=candidate.id;check()}
-   row.append(use)
+  if(first.size&&item.code){
+   const group=document.createElement('div')
+   group.textContent=item.id?'已匹配货号':'同编号推荐 · 点击选用'
+   for(const id of first){
+    const candidate=prod(id),use=document.createElement('button')
+    use.className='wide'
+    use.textContent=[candidate.name,candidate.code,money(candidate.price)].join(' · ')
+    use.onclick=()=>{sel.value=id;check()}
+    group.append(use)
+   }
+   row.insertBefore(group,sel)
   }
   sel.onchange=qty.oninput=check;check()
   item.element=row
@@ -1326,7 +1336,7 @@ async function previewAI(button){
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
  if(m?.prior&&result.catalogAI)candidates.sort((a,b)=>Number(b.x.id===m.p)-Number(a.x.id===m.p))
- const hint=result.byCode?precise.reason:result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
+ const hint=result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
  return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>

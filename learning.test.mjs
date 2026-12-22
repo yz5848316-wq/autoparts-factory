@@ -224,7 +224,13 @@ test('采购合同保留公式结果，隔离汇总与错误，继续读后续�
  assert.equal(items[2].skip,'汇总后无商品明细')
  assert.equal(items[3].skip,'')
  assert.equal(items[3].id,'')
- assert.equal(items[3].candidate,'b')
+ assert.deepEqual([...items[3].recommendations],['b'])
+ products.push({id:'c',name:'另一规格',code:'X000127/9'},{id:'d',name:'另一款',code:'X000129'})
+ for(const code of ['X000129','X000127/9']){
+  const row=byModel({},[['T','样件','2',code]],0,[1,3,2,0],-1).list[0]
+  assert.equal(row.id,'')
+  assert.deepEqual([...row.recommendations],['c','d'])
+ }
 })
 
 test('斜杠货号按末位或末两位替换，冲突时不自动选货',()=>{
@@ -243,5 +249,6 @@ test('斜杠货号按末位或末两位替换，冲突时不自动选货',()=>{
  assert.equal(match(p,'样件','XYZ000129'),'a')
  p.push({...p[0],id:'b',code:'XYZ000129'})
  assert.equal(order('XYZ000129 2').auto,false)
+ assert.equal(order('XYZ000129 2').candidates.length,2)
  assert.equal(match(p,'样件','XYZ000129'),'')
 })

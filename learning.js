@@ -139,7 +139,7 @@ globalThis.learning=(()=>{
    const match=coded?x:!looksLikeCode&&names.length===1?names[0]:null
    const conflict=!!label&&codeKey(match?.name)!==label
    const auto=!!match&&match.price!=null&&q>0&&!conflict
-   return {word,q,unit,side:'',auto,conflict,candidates:match?[{x:match}]:[],
+   return {word,q,unit,side:'',auto,conflict,candidates:match?[{x:match}]:coded?products.filter(p=>matchesCode(p.code,key)).map(x=>({x})):[],
     reason:conflict?'货号与品名不一致':coded&&!x?'货号重复':!match?'未唯一匹配':!q?'请填写数量':match.price==null?'请补售价':coded?'货号匹配':'品名匹配'}
   })
   if(!found)return null
