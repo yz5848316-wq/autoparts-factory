@@ -143,7 +143,7 @@ test('选货车型折叠分组区分 PLUS、共用件和未识别件，分类可
 
 test('开单导入仅唯一匹配，名称编码冲突不选，识图按形状相似度排序',()=>{
  const js=readFileSync('index.html','utf8')
- const {orderMatch,shapeDistance}=vm.runInNewContext(js.slice(js.indexOf('function orderMatch('),js.indexOf('function mapOrder('))+
+ const {orderMatch,shapeDistance}=vm.runInNewContext(js.slice(js.indexOf('function partKey('),js.indexOf('function mapOrder('))+
   js.slice(js.indexOf('function shapeDistance('),js.indexOf('function orderImage('))+';({orderMatch,shapeDistance})',{learning})
  const products=[{id:'a',name:'甲',code:'A'},{id:'b',name:'乙',code:'B'}]
  assert.equal(orderMatch(products,'甲','A'),'a')
@@ -187,7 +187,7 @@ test('销售单中文金额、缺省产地、快照货号、分页与单次总�
 
 test('采购合同保留公式结果，隔离汇总与错误，继续读后续明细',()=>{
  const js=readFileSync('index.html','utf8')
- const parse=vm.runInNewContext(js.slice(js.indexOf('function orderMatch('),js.indexOf('function mapOrder('))+';contractItems',{
+ const parse=vm.runInNewContext(js.slice(js.indexOf('function partKey('),js.indexOf('function mapOrder('))+';contractItems',{
   learning,d:{p:[{id:'p',name:'样件',code:'T001'}]},
   XLSX:{utils:{encode_cell:({r,c})=>String.fromCharCode(65+c)+(r+1)}}
  })
@@ -212,4 +212,16 @@ test('采购合同保留公式结果，隔离汇总与错误，继续读后续�
  assert.equal(list[5].id,'p')
  rows[24][0]='乙'
  assert.throws(read,/多个客户/)
+ const split=[['T Plus','样件','3','T001'],['总计','','3'],['附加条款'],['T Plus','样件','2','T002']]
+ const products=[{id:'a',name:'TPLUS样件',code:'T001'},{id:'b',name:'T样件',code:'T002'}]
+ const byModel=vm.runInNewContext(js.slice(js.indexOf('function partKey('),js.indexOf('function mapOrder('))+';contractItems',{
+  learning,d:{p:products},XLSX:{utils:{encode_cell:()=>''}}
+ })
+ const items=byModel({},split,0,[1,3,2,0],-1).list
+ assert.equal(items[0].name,'T Plus 样件')
+ assert.equal(items[0].id,'a')
+ assert.equal(items[2].skip,'汇总后无商品明细')
+ assert.equal(items[3].skip,'')
+ assert.equal(items[3].id,'')
+ assert.equal(items[3].candidate,'b')
 })

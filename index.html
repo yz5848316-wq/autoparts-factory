@@ -597,8 +597,11 @@ function orderExcel(dropped,pasted){
  file.onchange=()=>load(file.files[0])
  if(dropped||pasted)load(dropped,pasted)
 }
+function partKey(value){
+ return String(value||'').normalize('NFKC').toUpperCase().replace(/\s+/g,'')
+}
 function orderMatch(products,name,code){
- const hits=products.filter(x=>(!name||x.name===name)&&(!code||learning.codeKey(x.code)===learning.codeKey(code)))
+ const hits=products.filter(x=>(!name||partKey(x.name)===partKey(name))&&(!code||learning.codeKey(x.code)===learning.codeKey(code)))
  return (name||code)&&hits.length===1?hits[0].id:''
 }
 // 仅读取文件保存的结果。无缓存、错误、缺失值留给用户处理。
@@ -623,18 +626,26 @@ function contractSkip(row,name,code,qty){
 }
 function contractItems(ws,rows,start,cols,customer){
  const list=[],clients=new Set()
+ let afterTotal=false
  for(let i=start;i<rows.length;i++){
   const row=rows[i]
   const cells=cols.map((c,j)=>contractCell(ws,i,c,row[c],j===2))
-  const [name,code,qty]=cells.map(x=>x.value)
+  const [part,code,qty,model='']=cells.map(x=>x.value)
+  const name=model&&part&&!partKey(part).startsWith(partKey(model))?model+' '+part:part
   const problems=cells.map(c=>c.problem).filter(Boolean)
   const cached=cells.map(c=>c.cached).filter(Boolean)
   if(!row.some(v=>String(v).trim())&&!problems.length&&!cached.length)continue
-  const skip=contractSkip(row,name,code,qty)
+  let skip=contractSkip(row,part,code,qty)
+  if(skip==='汇总')afterTotal=true
+  else if(!skip&&afterTotal&&!part&&!code&&!qty&&!problems.length)skip='汇总后无商品明细'
   const customerName=String(row[customer]??'').trim()
   if(!skip&&customerName)clients.add(customerName)
-  const id=cells.slice(0,2).some(c=>c.problem)?'':orderMatch(d.p,name,code)
-  list.push({name,code,qty,row:i+1,id,skip,cached,problems,customerName,summary:row.filter(Boolean).join(' · ').slice(0,90)})
+  const byCode=code?d.p.filter(x=>learning.codeKey(x.code)===learning.codeKey(code)):[]
+  const blocked=cells.some((c,j)=>j!==2&&c.problem)||(cols[3]>=0&&(!model||!part))
+  const id=blocked||code&&byCode.length!==1?'':orderMatch(code?byCode:d.p,name,code)
+  const candidate=!id&&byCode.length===1?byCode[0].id:''
+  if(code&&!id)problems.push(candidate?'货号唯一匹配，车型或品名需核对':byCode.length?'货号重复，请核对':'商品档案未找到该货号')
+  list.push({name,code,qty,row:i+1,id,candidate,skip,cached,problems,customerName,summary:row.filter(Boolean).join(' · ').slice(0,90)})
  }
  if(clients.size>1)throw Error('检测到多个客户，请按客户拆分后再导入')
  if(!list.length||list.filter(x=>!x.skip).length>1000)throw Error('每张订单请保留 1–1000 行明细')
@@ -646,7 +657,7 @@ function mapOrder(ws,out){
  if(range.e.r>=5100||range.e.c>=256)throw Error('请裁剪到 5100 行、256 列以内')
  range.s={r:0,c:0}
  const rows=XLSX.utils.sheet_to_json(ws,{header:1,range,raw:false,defval:'',blankrows:true})
- const fields=[['商品名称',/^(商品名称|产品名称|配件名称|品名|物料名称|品名及规格|商品|产品|配件|名称|零件名称|货品名称)$/],['商品编码',/^(编号\/货号|商品编码|货号|编号|编码|零件号|配件编号|产品编号|物料编码|物料号|图号|SKU)$/i],['数量',/^(数量|订货数量|出货数量|件数|需求数量|订单数量|采购数量)$/]]
+ const fields=[['商品名称',/^(商品名称|产品名称|配件名称|品名|物料名称|品名及规格|商品|产品|配件|名称|零件名称|货品名称)$/],['商品编码',/^(编号\/货号|商品编码|货号|编号|编码|零件号|配件编号|产品编号|物料编码|物料号|图号|SKU|OEM(?:号|编号|编码)?)$/i],['数量',/^(数量|订货数量|出货数量|件数|需求数量|订单数量|采购数量)$/],['车型（可选）',/^(车型|适用车型|车辆型号|车系|车型名称)$/]]
  const pick=(r,re)=>r.findIndex(v=>re.test(String(v).normalize('NFKC').replace(/\s+/g,'').replace(/\((件|个|套|只|PCS)\)$/i,'')))
  const first=rows.findIndex(r=>pick(r,fields[2][1])>=0&&fields.slice(0,2).some(([,re])=>pick(r,re)>=0))
  out.innerHTML='<label>表头行（无表头填 0） <input type="number" min="0" value="'+(first+1)+'"></label><div></div><section></section>'
@@ -675,7 +686,7 @@ function mapOrder(ws,out){
    try{
     const cols=[...mapping.querySelectorAll('select')].map(el=>+el.value)
     const used=cols.filter(i=>i>=0)
-    if(cols[2]<0||used.length<2||new Set(used).size!==used.length)throw Error('请分别选择数量和名称或编码列')
+    if(cols[2]<0||(cols[0]<0&&cols[1]<0)||new Set(used).size!==used.length)throw Error('请分别选择数量和名称或编码列')
     const customer=pick(r,/^(客户|客户名|客户名称|购货单位)$/)
     const {list,customer:who}=contractItems(ws,rows,+line.value,cols,customer)
     reviewOrder(list,preview,who)
@@ -709,12 +720,18 @@ function reviewOrder(list,out,customer){
   row.querySelector('button').onclick=()=>row.remove()
   const check=()=>{
    const x=prod(sel.value),issues=[]
-   if(!x)issues.push('请核对品名与货号')
+   if(!x)issues.push('请核对车型、品名与货号')
    else if(x.price===null)issues.push('缺售价')
    if(!/^\d{1,4}$/.test(qty.value.trim())||+qty.value<1)issues.push('请填写 1–9999 的数量')
    const notes=item.cached.length?['已读取公式结果 '+item.cached.join('、')]:[]
    row.classList.toggle('badOrder',!!issues.length)
    row.querySelector('.reason').textContent=[...item.problems,...issues,...notes].join(' · ')
+  }
+  if(item.candidate){
+   const candidate=prod(item.candidate),use=document.createElement('button')
+   use.textContent='确认使用同货号商品 · '+candidate.name
+   use.onclick=()=>{fill();sel.value=candidate.id;check()}
+   row.append(use)
   }
   sel.onchange=qty.oninput=check;check()
   item.element=row
