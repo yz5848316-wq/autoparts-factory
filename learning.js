@@ -17,39 +17,75 @@ globalThis.learning=(()=>{
    events.push({action:'确认',order:o.id,c:o.client,k,p:l.p,role,at:Date.now()})
   }
  }
+ // 保留事件原文，只在读取时生成单件关系。模糊上下文继续按原文隔离。
+ function partIdentity(k){
+  const [raw,word,side,unit]=JSON.parse(k)
+  const norm=v=>v.normalize('NFKC').toUpperCase().replace(/\s+/g,'')
+  const text=norm(word),source=norm(raw)
+  const model=/(?:EU5|U5)(?:PLUS|P)?|[A-Z]+\d+[A-Z]*/g
+  const lines=raw.split(/[，,、。；;\n]+/).map(norm).filter(Boolean)
+  const head=lines[0]||''
+  const header=lines.length>1&&/^(?:\d{2,4}款?)?[\u4e00-\u9fff]*[A-Z]+\d+[A-Z]*(?:高配|低配)?$/.test(head)
+  const own=text.match(model)||[]
+  const vehicles=new Set(source.match(model)||[])
+  let context=''
+  if(raw!==word){
+   const pos=source.indexOf(text)
+   if(header&&vehicles.size===1)context=head
+   else if(pos<0||(!own.length&&source.slice(0,pos).match(model))||(!own.length&&/年款|\d{2}款|高配|低配|新款|老款/.test(source.slice(0,pos))))context=raw
+   else {
+    const prefix=source.slice(0,pos)
+    const qualifier=prefix.match(/(?:\d{2,4}款?|新款|老款|高配|低配|左|右)+$/)
+    if(qualifier)context=qualifier[0]
+   }
+  }
+  return JSON.stringify([context,text,side,unit])
+ }
  function states(d){
-  const map=new Map(),events=d.learning||[]
+  const map=new Map(),events=d.learning||[],seen=new Set()
   for(const [i,e] of events.entries()){
    if(e.action==='目录变更'){
     for(const s of map.values())if(s.status!=='撤销')Object.assign(s,{status:'失效',n:0,global:false})
     continue
    }
-   const id=JSON.stringify([e.c,e.k]),old=map.get(id)
+   const part=partIdentity(e.k)
+   const id=JSON.stringify([e.c,part]),old=map.get(id)
    if(e.action==='确认'){
+    const pair=JSON.stringify([id,e.order,e.p])
+    if(e.order!=null&&seen.has(pair))continue
+    seen.add(pair)
     const same=old?.p===e.p
     const blocked=old&&old.status!=='撤销'&&(!same||['冲突','失效'].includes(old.status))
     const n=same?old.n+1:1
-    map.set(id,{...e,i,n,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选',global:!!(same&&!blocked&&old.global)})
-    if(blocked||[...map.values()].some(s=>s.global&&s.k===e.k&&s.p!==e.p))for(const s of map.values())if(s.k===e.k)s.global=false
+    map.set(id,{...e,part,i,n,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选',global:!!(same&&!blocked&&old.global),globalKey:old?.globalKey})
+    if(blocked||[...map.values()].some(s=>s.global&&s.part===part&&s.p!==e.p))for(const s of map.values())if(s.part===part)s.global=false
    }else if(old){
     old.i=i
-    if(e.action==='全局审核')old.global=true
+    if(e.action==='全局审核'){
+     if(old.p===e.p&&old.status==='可预选')Object.assign(old,{global:true,globalKey:e.perPart?'':e.k})
+    }else if(e.action==='纠错')Object.assign(old,{p:e.p,global:false,n:0,status:'待积累'})
+    else if(!e.perPart&&old.k!==e.k)Object.assign(old,{global:false,n:0,status:'冲突'})
     else Object.assign(old,{global:false,n:0,status:e.action==='撤销'?'撤销':'待积累'})
+    if(e.action==='纠错')for(const rule of map.values())if(rule.part===part&&rule.p!==e.p)rule.global=false
    }
   }
   return [...map.values()]
  }
  function review(d,b){
   const s=states(d).find(x=>x.i===b.index)
-  if(!s||!['撤销','复核','全局审核'].includes(b.action)||s.status==='撤销')throw Error('请刷新学习中心')
-  if(b.action==='全局审核'&&(s.n<5||s.status!=='可预选'||states(d).some(x=>x.k===s.k&&x.status!=='撤销'&&(x.p!==s.p||x.status==='冲突'))))throw Error('需连续五次且跨客户无冲突')
-  d.learning.push({action:b.action,c:s.c,k:s.k,p:s.p,role:b.role,at:Date.now()})
+  if(!s||!['撤销','复核','全局审核','纠错'].includes(b.action)||s.status==='撤销')throw Error('请刷新学习中心')
+  if(b.action==='全局审核'&&(s.n<5||s.status!=='可预选'||states(d).some(x=>x.part===s.part&&x.status!=='撤销'&&(x.p!==s.p||x.status==='冲突'))))throw Error('需连续五次且跨客户无冲突')
+  const p=b.action==='纠错'?b.product:s.p
+  if(b.action==='纠错'&&(p===s.p||!d.p.some(x=>x.id===p&&x.price!=null)))throw Error('请选择另一件有售价的商品')
+  d.learning.push({action:b.action,c:s.c,k:s.k,p,role:b.role,at:Date.now(),perPart:true})
  }
  function lookup(d,c,raw,l){
   if(!c)return
   const k=key(raw,l)
-  const a=states(d).filter(s=>s.k===k)
-  const s=a.find(s=>s.c===c)||a.find(s=>s.global)
+  if(!k)return
+  const part=partIdentity(k)
+  const a=states(d).filter(s=>s.part===part)
+  const s=a.find(s=>s.c===c)||a.find(s=>s.global&&(!s.globalKey||s.globalKey===k))
   if(!s||s.status==='撤销')return
   const x=d.p.find(x=>x.id===s.p)
   const blocked=!x||x.price==null||['冲突','失效'].includes(s.status)

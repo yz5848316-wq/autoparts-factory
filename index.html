@@ -7,6 +7,14 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#152743;font:16px/1.55 system-ui}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:16px 5%;background:white;border-bottom:1px solid #e4ebf3}header b{font-size:21px}i{font-style:normal;background:#185be7;color:white;border-radius:11px;padding:7px 10px}nav{margin:auto}main{max-width:1120px;margin:28px auto;padding:0 18px}.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;align-items:start}section,.card{background:white;border:1px solid #e0e7f1;border-radius:18px;padding:21px;margin-bottom:15px;box-shadow:0 4px 14px #17396305}h1{font-size:27px;margin:0 0 17px}h2{font-size:19px;margin:0 0 12px}button,input,select,textarea{font:inherit;border:1px solid #ccd8e8;background:white;color:inherit;border-radius:10px;padding:10px 13px;max-width:100%;min-width:0}button{cursor:pointer;font-weight:550}button:hover,.sel{background:#e9f1ff;color:#1055ce;border-color:#bcd4ff}nav button{border:none;padding:8px 12px}button:disabled{opacity:.45;cursor:default}.blue,.blue:hover{background:#165fe4;color:white;border-color:transparent}.wide,textarea{width:100%}textarea{resize:vertical;margin:14px 0;background:#f8faff}small,.sub{color:#586b84;font-size:14px}small{display:block}strong{font-size:22px}.space{flex:1}.line{padding:14px 0;border-top:1px solid #e8edf4;overflow-wrap:anywhere}.tag{padding:5px 9px;border-radius:8px;font-size:14px;background:#e5f5ef;color:#117451}.warn{background:#fff2d9;color:#8b5100}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}.stats button{text-align:left;padding:16px}.stats strong{display:block;font-size:27px;color:#155cdc}.click{cursor:pointer}.click:hover{background:#f6faff}.note{color:#486486;background:#edf4ff;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}#msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#132947;color:white;border-radius:12px;padding:12px 20px;z-index:4}#msg:empty{display:none}dialog{border:0;border-radius:16px;width:min(94%,540px);color:inherit}dialog::backdrop{background:#15274455}#online{color:#117451}footer{text-align:center;padding:18px;color:#657994;font-size:13px}.choose{display:block;width:100%;text-align:left;margin:6px 0}.qty{width:86px}img{max-height:120px;max-width:100%}
 @media(max-width:760px){.grid{display:block}nav{order:3;width:100%;justify-content:space-between;gap:1px}nav button{padding:8px 5px;font-size:15px}main{margin:16px auto;padding:0 12px}header{padding:10px 14px}section{padding:15px}.stats button{padding:10px}h1{font-size:23px}header b{margin-right:auto}.row{gap:7px}.stats{gap:6px}#online{font-size:12px}}
 @media print{header,footer,button,#msg,.noprint{display:none!important}section{box-shadow:none;border:none}}
+.learnCustomer>summary{background:#eef4ff;color:#174997;padding:12px;font-weight:700;margin-top:12px}
+.learnCustomer summary{cursor:pointer;overflow-wrap:anywhere}
+.learnCustomer>details>summary{padding:10px;font-weight:600}
+.learnItem{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:14px;border-top:1px solid #e2e9f2;padding:12px 6px;overflow-wrap:anywhere}
+.learnItem summary{font-size:13px;color:#43608a}
+.learnItem button{padding:6px 10px;min-height:36px}
+.learnItem .row{gap:5px}
+@media(max-width:980px){.learnItem{grid-template-columns:1fr 1fr;gap:8px}}
 </style><style>
 :root{--blue:#175de1;--ink:#132c4a;--muted:#607289;--line:#e4eaf2}
 body{padding-left:212px;background:#f4f7fb;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -1335,7 +1343,7 @@ async function previewAI(button){
  const list=[suggested,prod(precise.alternative),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
- if(m?.prior&&result.catalogAI)candidates.sort((a,b)=>Number(b.x.id===m.p)-Number(a.x.id===m.p))
+ if(m?.prior)candidates=[{x:prod(m.p)},...candidates.filter(c=>c.x.id!==m.p)]
  const hint=result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
@@ -1613,16 +1621,65 @@ function confirmOrder(){
 async function submitOrder(){const o=ord();if(await api('confirm',{verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
 async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
 async function review(index,action){
- if(confirm(action+'这条学习关系？复核将从零重新累计。全局审核将用于其他客户。')&&await api('review',{index,action}))render()
+ const note=action==='全局审核'?'审核后其他客户也可使用。':action==='撤销'?'停止使用这条关系，不影响历史订单。':'保留最新商品，从零重新累计。'
+ if(confirm(action+'这条学习关系？'+note)&&await api('review',{index,action}))render()
+}
+function correctPart(index){
+ const s=learning.states(d).find(x=>x.i===index)
+ if(!s)return toast('请刷新学习中心')
+ const rev=d.rev
+ modal('<h2>纠正配件</h2><p>'+esc(client(s.c)+' · '+JSON.parse(s.k)[1]+' → '+prod(s.p)?.name)+'</p><input id="fixQuery" class="wide" placeholder="搜索商品名称或货号"><select id="fixChoice" class="wide"></select><p>纠错会追加一条学习记录，从零重新累计，不改历史订单。</p><button id="fixSave" class="blue wide">确认纠错</button>')
+ const query=$('fixQuery'),select=$('fixChoice')
+ query.oninput=()=>{
+  select.replaceChildren(new Option('请选择正确商品',''))
+  for(const x of d.p)if(x.id!==s.p&&x.price!=null&&partKey([x.name,...learning.codeKeys(x.code)].join(' ')).includes(partKey(query.value)))select.add(new Option([x.name,x.code].filter(Boolean).join(' · '),x.id))
+ }
+ query.oninput()
+ $('fixSave').onclick=async()=>{
+  if(!select.value)return toast('请选择正确商品')
+  if(rev!==d.rev)return toast('资料有变化，请重新核对')
+  if(await api('review',{index,action:'纠错',product:select.value})){closeBox();render()}
+ }
 }
 function center(){
  if(!learningReady){app.innerHTML='<section>当前服务未加载学习模块，学习已停用。</section>';return}
- const states=learning.states(d)
- const label=s=>[client(s.c),...new Set(JSON.parse(s.k).filter(Boolean)),prod(s.p)?.name].join(' · ')
- app.innerHTML='<h1>学习中心</h1><section>首次候选 · 3 次优先推荐 · 5 次可预选。复核保留最新选品并重新累计。撤销不影响账目。'+(d.local?'':'审核请用本机页面')+
- states.reverse().map(s=>'<div class="line">'+esc(label(s))+'<p>'+s.status+' · 连续 '+s.n+' 次'+(s.global?' · 全局':'')+'</p>'+
- (d.local&&s.status!=='撤销'?['复核','撤销',...(s.status==='可预选'&&!s.global?['全局审核']:[])].map(a=>btn(a,'review('+s.i+',&quot;'+a+'&quot;)')).join(''):'')+'</div>').join('')+
- '</section><section><h2>学习记录</h2>'+[...(d.learning||[])].reverse().map(e=>'<p>'+esc([new Date(e.at).toLocaleString(),e.role,e.action,e.order?'单号 '+e.order:'',e.k?label(e):''].join(' '))+'</p>').join('')+'</section><section><h2>旧记忆与昵称（仅参考）</h2><input id="find" placeholder="搜索旧记录" oninput="rows()"><div id="items"></div></section>'
+ const states=learning.states(d).sort((a,b)=>b.i-a.i)
+ const events=d.learning||[]
+ const orders=new Map(d.o.map(o=>[o.id,o.raw]))
+ const describe=s=>{
+  const [raw,word,side,unit]=JSON.parse(s.k)
+  const x=prod(s.p),name=x?.name||'商品已移除'
+  const models=shopModels(word)
+  const model=(models[0]==='未识别车型'?shopModels(name):models).join(' / ')
+  const phrase=[word,side&&!word.includes(side)?side:'',unit].filter(Boolean).join(' · ')
+  return {raw,phrase,model,name,code:x?.code||''}
+ }
+ const source=(s,raw)=>'<details><summary>查看原文'+(s.order?' · 单号 '+esc(s.order):'')+'</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(orders.get(s.order)||raw)+'</div></details>'
+ const history=()=>[...events].reverse().map(e=>{
+  const info=e.k?describe(e):null
+  return '<div class="line"><small>'+esc([new Date(e.at).toLocaleString(),e.role,e.action].join(' · '))+'</small>'+(info?esc(client(e.c)+' · '+info.phrase+' → '+info.name)+source(e,info.raw):'')+'</div>'
+ }).join('')
+ app.innerHTML='<h1>学习中心</h1><section><div class="row"><input id="learnSearch" type="search" class="space" style="min-width:0" placeholder="搜客户、车型、叫法或货号"><select id="learnFilter"><option value="">全部状态</option>'+['候选','优先推荐','可预选','冲突','失效','待积累','撤销'].map(v=>'<option>'+v+'</option>').join('')+'</select></div><p><small>按客户和配件累计，连续确认 3 次优先推荐，5 次可预选。'+(d.local?'':'复核和纠错请用本机页面。')+'</small></p><div id="learnList"></div></section><section><details id="learnHistory"><summary>学习记录 · '+events.length+' 条</summary><div></div></details></section><section><details><summary>旧记忆与昵称（仅参考）</summary><input id="find" placeholder="搜索旧记录" oninput="rows()"><div id="items"></div></details></section>'
+ const draw=()=>{
+  const groups=new Map(),term=partKey($('learnSearch').value),status=$('learnFilter').value
+  let count=0
+  for(const s of states){
+   const {raw,phrase,name,code,model}=describe(s)
+   if(status&&status!==s.status||!partKey([client(s.c),phrase,name,code,model,...learning.codeKeys(code)].join(' ')).includes(term))continue
+   if(!groups.has(s.c))groups.set(s.c,new Map())
+   const models=groups.get(s.c)
+   if(!models.has(model))models.set(model,[])
+   const actions=d.local&&s.status!=='撤销'?['复核','纠错','撤销',...(s.status==='可预选'&&!s.global?['全局审核']:[])].map(a=>btn(a,a==='纠错'?'correctPart('+s.i+')':'review('+s.i+',&quot;'+a+'&quot;)')).join(''):''
+   models.get(model).push('<div class="learnItem"><div><b>'+esc(phrase)+'</b>'+source(s,raw)+'</div><div>→ '+esc(name)+'<small>'+esc(code)+'</small></div><div>'+esc(s.status)+(s.global?' · 全局':'')+'<small>连续 '+s.n+' 次</small></div><div class="row">'+actions+'</div></div>')
+   count++
+  }
+  $('learnList').innerHTML='<small>'+groups.size+' 位客户 · '+count+' 条配件关系</small>'+[...groups].map(([c,models])=>'<details open class="learnCustomer"><summary>'+esc(client(c))+'</summary>'+[...models].map(([m,items])=>'<details open><summary>'+esc(m)+' · '+items.length+' 项</summary>'+items.join('')+'</details>').join('')+'</details>').join('')
+ }
+ $('learnHistory').ontoggle=function(){
+  if(this.open&&!this.lastElementChild.childElementCount)this.lastElementChild.innerHTML=history()
+ }
+ $('learnSearch').oninput=$('learnFilter').onchange=draw
+ draw()
  rows()
 }
 function warehouse(){

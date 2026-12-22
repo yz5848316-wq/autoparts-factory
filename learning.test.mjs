@@ -52,6 +52,7 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
   const n=await r.json();assert(!n.error,n.error);d=n
  }
  await post('catalog',{type:'c',name:'合成甲'})
+ await post('catalog',{type:'p',name:'另一件',price:3,code:'Q999'})
  await post('catalog',{type:'p',name:'测试件',price:2,origin:'B-1',code:'Q001',saleUnit:'只'})
  await post('backup')
  const snapshot=d.snapshots[0]
@@ -64,13 +65,18 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
  assert.equal(d.entries[0].amount,400)
  const before=d.entries
  const item=d.p[0]
+ const savedEvents=structuredClone(d.learning)
+ await post('review',{index:0,action:'纠错',product:d.p[1].id})
+ assert.deepEqual(d.learning.slice(0,1),savedEvents)
+ assert.equal(learning.states(d)[0].p,d.p[1].id)
+ assert.deepEqual(d.entries,before)
  await post('catalog',{...item,type:'p',code:'Q002',origin:'B-2',saleUnit:'件'})
  const saved=d.o[0].lines[0]
  assert.deepEqual([saved.code,saved.origin,saved.saleUnit],['Q001','B-1','只'])
  const beforePrint=d.learning
  await post('print',{id:confirm.id,v:2})
  assert.deepEqual(d.entries,before);assert.deepEqual(d.learning,beforePrint)
- await post('review',{index:0,action:'撤销'})
+ await post('review',{index:1,action:'撤销'})
  assert.deepEqual(d.entries,before)
  await post('restore',{snapshot,password})
  assert.equal(d.learning.length,0);assert.equal(d.entries.length,0)
@@ -251,4 +257,39 @@ test('斜杠货号按末位或末两位替换，冲突时不自动选货',()=>{
  assert.equal(order('XYZ000129 2').auto,false)
  assert.equal(order('XYZ000129 2').candidates.length,2)
  assert.equal(match(p,'样件','XYZ000129'),'')
+})
+
+test('旧记录逐件归并，跨数量与搭配，隔离方向、规格和车型，纠错只追加',()=>{
+ const d={p:[{id:'a',price:3},{id:'b',price:2}],learning:[]}
+ const line={word:'T1 左灯高配',side:'左',unit:'个',p:'a'}
+ for(let id=1;id<=5;id++){
+  const raw='T1 左灯高配 '+id+' 个，配件'+id+'件'
+  d.learning.push({action:'确认',c:'甲',order:id,p:'a',k:JSON.stringify([raw,line.word,'左','个'])})
+ }
+ const before=structuredClone(d.learning)
+ const query=(word='T1左灯高配',side='左')=>lookup(d,'甲','其他 3 件，'+word+' 9 个',{...line,word,side})
+ assert.equal(query().n,5)
+ assert(query().auto)
+ assert(!query('T1左灯低配'))
+ assert(!query('T1左灯高配','右'))
+ assert(!query('T2左灯高配'))
+ assert.deepEqual(before,d.learning)
+ assert.throws(()=>review(d,{index:4,action:'纠错',product:'无此商品'}))
+ review(d,{index:4,action:'纠错',product:'b'})
+ assert.equal(query().p,'b')
+ assert.equal(query().n,0)
+ assert(!query().auto)
+ assert.deepEqual(d.learning.slice(0,5),before)
+ review(d,{index:5,action:'撤销'})
+ assert(!query())
+})
+test('继承整单车型，重复行只算一次，异商品暂停学习',()=>{
+ const d={p:[{id:'a',price:1},{id:'b',price:1}]}
+ const l={word:'中网',p:'a'}
+ record(d,{client:'甲',id:1,raw:'21款测试T1，灯1个，中网2个',lines:[l,l]},'合成')
+ const get=model=>lookup(d,'甲',model+'，中网8个，后杠2个',l)
+ assert.equal(get('21款测试T1').n,1)
+ assert(!get('22款测试T1'))
+ record(d,{client:'甲',id:2,raw:'21款测试T1，中网4个',lines:[{...l,p:'b'}]},'合成')
+ assert(get('21款测试T1').blocked)
 })
