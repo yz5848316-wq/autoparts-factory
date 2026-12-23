@@ -307,7 +307,7 @@ const handler=async(req,res)=>{
        task.stage='正在云端提取清单'
        const extracted=await extractPrivateOrder(input,{request:cloudRequest,key:cloudKey,signal:controller.signal})
        task.stage='正在匹配商品目录'
-       const stateSnapshot={p:snapshot,moves:data.moves}
+       const stateSnapshot={...data,p:snapshot}
        const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey,request:cloudRequest})
        result={
         items:matched.lines.map(l=>({

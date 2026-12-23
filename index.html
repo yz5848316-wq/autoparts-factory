@@ -320,7 +320,7 @@ function runtimePanel({wx,ai,configured,started},backup,rev){
  tile('微信客服',!configured?'未配置':wx.errors?'正在重试':stale?'同步待检查':'同步正常','上次同步 '+when(wx.ok)+' · 收到消息 '+when(wx.received),stale||wx.errors)+
  tile('DeepSeek',ai.problem|| (ai.success?'上次请求成功':'等待首次调用'),'上次成功 '+when(ai.success)+' · 连续失败 '+(ai.errors||0)+' 次',!!ai.problem)+
  tile('自动备份',backup?(backup.rev===rev?'已备份':'有改动待备份'):'暂无状态',when(backup?.at))+
- '</div><p role="status">订单重试中 '+Number(wx.pending||0)+' · 待发回执 '+Number(wx.replies||0)+'</p>'+
+ '</div><p role="status">订单重试中 '+Number(wx.pending||0)+' · 待发回执 '+Number(wx.replies||0)+' · 最近回执提交 '+esc(when(wx.lastReply))+'</p>'+
  (recent.length?'<small style="color:#a12424">重试耗尽记录，请核对原消息 · '+esc(recent.join(' / '))+'</small>':'')
 }
 function overview(){

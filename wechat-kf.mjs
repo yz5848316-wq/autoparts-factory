@@ -205,7 +205,7 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
   if(draft){
    state.replies??=[]
    if(!state.replies.some(r=>r.id===id)){
-    state.replies.push({id,account,user:message.external_userid,attempts:0})
+    state.replies.push({id,account,user:message.external_userid,attempts:0,orderId:draft.orderId})
     save(state)
    }
   }
@@ -228,6 +228,8 @@ export async function flushKfReplies({api,account,allowed,state,save,onFailure=(
   if(r.account!==account||!allowed.has(r.user))continue
   try{
    await api.reply({open_kfid:account,external_userid:r.user},r.id.slice(0,32),'订单已生成，请在工厂网站核对确认。')
+   state.lastReply=Date.now()
+   state.replyCount=(state.replyCount||0)+1
   }catch{
    r.attempts++
    if(r.attempts<3)remaining.push(r)
@@ -261,7 +263,7 @@ export async function receiveLoop({folder,loadAllowed,notice,heartbeat,signal,..
   }
   const failures=(state.failures||[]).map(({at,kind})=>({at,kind}))
   publish(folder,'wechat-health',{errors,ok:state.ok,received:state.received,failures,
-   pending:Object.keys(state.retry||{}).length,replies:state.replies?.length||0})
+   pending:Object.keys(state.retry||{}).length,replies:state.replies?.length||0,lastReply:state.lastReply,replyCount:state.replyCount||0})
   if(!signal?.aborted)await delay(retryDelay(errors))
  }
 }

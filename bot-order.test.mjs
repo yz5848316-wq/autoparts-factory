@@ -215,3 +215,34 @@ test('网页状态返回云端识别开关',{timeout:30000},async t=>{
  assert.equal(status.cloudOrderEnabled,true)
  assert.equal(status.aiEnabled,true)
 })
+
+test('长清单网页预览与微信草稿联调（可选真实云端，隔离账套）',{skip:!process.env.FACTORY_SYNTHETIC_TEST_KEY,timeout:90000},async t=>{
+ const {pollDrafts,flushKfReplies}=await import('./wechat-kf.mjs')
+ const port=42000+process.pid%5000,url='http://127.0.0.1:'+port,key='b'.repeat(64)
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',CLOUD_ORDER:'1',BOT_MODEL_KEY:process.env.FACTORY_SYNTHETIC_TEST_KEY,KF_MATCH_KEY_FILE:'',BOT_KEY:key,KF_DRAFT_ONLY:'1',BOT_OWNER:''}})
+ t.after(()=>child.kill())
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ const auth=body=>fetch(url+'/auth',{method:'POST',headers:{'x-factory':'1'},body:JSON.stringify({name:'合成管理',...body})})
+ await auth({action:'init',next:password})
+ const cookie=(await auth({action:'login',password})).headers.get('set-cookie').split(';')[0]
+ const session=await (await fetch(url+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action:'status'})})).json()
+ const headers={cookie,'x-key':session.id}
+ const parts=['前杠支架 左','前杠支架 右','大灯总成 左','大灯总成 右','尾灯总成 左','尾灯总成 右','后雾灯','中网总成','前杠上体','中网支架','右前轮眉','前大灯总成']
+ const raw=parts.map((p,i)=>'S'+(900000+i)+' '+p+' Z'+(99+i)+' '+(i+1)+' 个').join(' ')
+ const preview=await (await fetch(url+'/ai',{method:'POST',headers,body:JSON.stringify({input:raw})})).json()
+ assert.equal(preview.error,undefined)
+ assert.deepEqual(preview.items.map(x=>x.q),parts.map((_,i)=>i+1))
+ const state={notBefore:0,cursor:''},replies=[]
+ const api={sync:async()=>({msg_list:[{origin:3,open_kfid:'test',external_userid:'test',send_time:100,msgid:'test-long',msgtype:'text',text:{content:raw}}],next_cursor:'done',has_more:0}),reply:async(...a)=>replies.push(a)}
+ const opts={api,account:'test',allowed:new Set(['test']),state,save:()=>{},notify:()=>{},createDraft:localDraftClient(url,key),cloudText:true}
+ await pollDrafts(opts)
+ await flushKfReplies(opts)
+ const data=await(await fetch(url+'/api',{headers})).json()
+ assert.equal(data.o.length,1)
+ assert.equal(data.o[0].status,0)
+ assert.deepEqual(data.o[0].lines.map(x=>x.q),parts.map((_,i)=>i+1))
+ assert.equal(replies.length,1)
+ assert.equal(state.replyCount,1)
+ assert.equal(state.replies.length,0)
+})

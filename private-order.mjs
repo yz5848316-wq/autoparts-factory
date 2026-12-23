@@ -50,7 +50,8 @@ export function redactOrderText(raw){
  }}
 }
 export async function extractPrivateOrder(raw,options={}){
- const masked=redactOrderText(raw)
- const items=await extractCloudOrder('以下 【X数字】为本机隐藏字段，原样保留相关占位符，忽略单独的联系信息占位符。\n'+masked.text,options)
+ const separated=raw.replace(/(\d{1,4}\s*[件个只套块根片条盏对])\s+(?=[A-Za-z]{1,5}\d{5,})/g,'$1\n')
+ const masked=redactOrderText(separated)
+ const items=await extractCloudOrder('以下 【X数字】为本机隐藏字段，每行独立商品，严格原样保留商品货号、车型及品名中的全部占位符，不得省略。忽略单独的联系信息占位符。\n'+masked.text,options)
  return items.map(x=>({...x,word:masked.restore(x.word)}))
 }
