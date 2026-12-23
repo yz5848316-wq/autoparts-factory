@@ -1,7 +1,7 @@
 import './learning.js'
 import {matchDraft,sourceLines} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
-import {suggest,enabled,transcribe} from './ai.mjs'
+import {suggest,enabled,transcribe,exactOrder} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
 import {access} from './access.mjs'
@@ -9,11 +9,14 @@ import {readFileSync} from 'node:fs'
 import {accounts} from './auth.mjs'
 import {execFile} from 'node:child_process'
 import {botAuthorized,draftLines,parseText} from './bot-order.mjs'
-import {extractSyntheticOrder} from './cloud-order.mjs'
+import {extractSyntheticOrder,extractCloudOrder,transcribeCloudImage} from './cloud-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
 const matchKey=process.env.KF_MATCH_KEY_FILE?readFileSync(process.env.KF_MATCH_KEY_FILE,'utf8').trim():''
+const cloudKey=matchKey||process.env.BOT_MODEL_KEY||''
+const cloudOrderEnabled=process.env.CLOUD_ORDER==='1'&&!!cloudKey
+const aiEnabled=enabled||cloudOrderEnabled
 let previewing=false
 const draftKey=process.env.KF_DRAFT_ONLY==='1'&&process.env.KF_KEY_FILE
  ?readFileSync(process.env.KF_KEY_FILE,'utf8').trim():process.env.BOT_KEY
@@ -161,9 +164,10 @@ const handler=async(req,res)=>{
   let raw=b.raw,items=b.items
   const synthetic=process.env.TESTDB===':memory:'&&process.env.BOT_SYNTHETIC_CLOUD==='1'
   if(b.image){
-   if(synthetic){
+   if(synthetic||cloudOrderEnabled){
     check(typeof b.image==='string'&&b.image.length<=5600000&&b.image.startsWith('/9j/'),'图片无效')
-    items=await extractSyntheticOrder([{type:'text',text:'转写图片清单'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.image}}])
+    const content=[{type:'text',text:'转写图片清单'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.image}}]
+    items=synthetic?await extractSyntheticOrder(content):await extractCloudOrder(content,{key:cloudKey})
     raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
    }else{
     raw=(await transcribe(b.image)).text
@@ -172,6 +176,9 @@ const handler=async(req,res)=>{
   }else if(synthetic&&b.synthetic===true){
    check(typeof raw==='string'&&raw.length<=3000,'订单原文无效')
    items=await extractSyntheticOrder(raw)
+  }else if(cloudOrderEnabled&&!b.items){
+   check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效')
+   try{items=parseText(raw)}catch{items=await extractCloudOrder(raw,{key:cloudKey})}
   }
   check(!stopped,warning)
   check(permitted(),'机器人账号已停用')
@@ -253,8 +260,8 @@ const handler=async(req,res)=>{
   return send({stopped:true})
  }
  if(req.url==='/ai'||req.url==='/order-ocr'){
-  if(req.method==='GET'&&req.url==='/ai')return send({enabled})
-  check(req.method==='POST'&&enabled,'本机未开启 AI')
+  if(req.method==='GET'&&req.url==='/ai')return send({enabled:aiEnabled})
+  check(req.method==='POST'&&aiEnabled,'未开启 AI 识别')
   const picture=req.url==='/order-ocr'
   const controller=new AbortController()
   const task={controller,stage:picture?'正在转写图片':'正在读取原文'}
@@ -263,8 +270,13 @@ const handler=async(req,res)=>{
    recognitions.set(taskKey,task)
   }
   res.once('close',()=>controller.abort())
+  const runLocal=async snapshot=>{
+   const resLocal=picture?await transcribe(body,controller.signal):
+    await suggest(JSON.parse(body).input,snapshot,controller.signal,stage=>{task.stage=stage})
+   return picture?resLocal:{...resLocal,catalogAI:true}
+  }
+  let body=''
   try{
-   let body=''
    req.setEncoding('utf8')
    for await(const chunk of req){
     body+=chunk
@@ -273,12 +285,43 @@ const handler=async(req,res)=>{
    controller.signal.throwIfAborted()
    check(auth.read(req)?.id===session.id,'登录已失效')
    const snapshot=data.p
-   const result=picture?await transcribe(body,controller.signal):
-    await suggest(JSON.parse(body).input,snapshot,controller.signal,stage=>{task.stage=stage})
+   let result
+   if(cloudOrderEnabled){
+    try{
+     if(picture){
+      result=await transcribeCloudImage(body,{key:cloudKey,signal:controller.signal})
+     }else{
+      const input=JSON.parse(body).input
+      check(typeof input==='string'&&input.trim()&&input.length<=1000,'请输入 1–1000 字的订单')
+      const exact=exactOrder(input,snapshot)
+      if(exact){result={...exact,catalogAI:true}}
+      else{
+       task.stage='正在云端提取清单'
+       const extracted=await extractCloudOrder(input,{key:cloudKey,signal:controller.signal})
+       task.stage='正在匹配商品目录'
+       const stateSnapshot={p:snapshot,moves:data.moves}
+       const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey})
+       result={
+        items:matched.lines.map(l=>({
+         word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,
+         ...(l.suggestions?.length>1&&!l.p?{conflict:true,alternative:l.suggestions[1],suggestions:l.suggestions}:{})
+        })),
+        notes:matched.cloud==='已回退本机'?['云端排序超时，已回退本机规则']:[],
+        catalogAI:true,cloudAI:true
+       }
+      }
+     }
+    }catch(e){
+     if(controller.signal.aborted||!enabled)throw e
+     result=await runLocal(snapshot)
+    }
+   }else{
+    result=await runLocal(snapshot)
+   }
    check(!controller.signal.aborted,'已停止识别')
    check(auth.read(req)?.id===session.id,'登录已失效')
    if(!picture)check(JSON.stringify(snapshot)===JSON.stringify(data.p),'商品档案已变化，请重新识别')
-   return send(picture?result:{...result,catalogAI:true})
+   return send(result)
   }finally{if(taskKey)recognitions.delete(taskKey)}
  }
  if(taskKey&&req.method==='GET'&&req.url==='/api'){

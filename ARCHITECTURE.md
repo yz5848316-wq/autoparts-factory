@@ -1,5 +1,9 @@
 # V0.3 技术架构
 
+## 2026-12-23 · 微信与网页开单接入 DeepSeek（未发布）
+
+`cloud-order.mjs` 新增 `extractCloudOrder` 与 `transcribeCloudImage`，支持传入独立凭证与 `AbortSignal`。`server.mjs` 在 `CLOUD_ORDER=1` 且具备云端密钥时，`/ai` 先走 `exactOrder` 本地匹配，未命中再调用 DeepSeek 提取结构化行并交由 `matchDraft` 匹配目录；`/order-ocr` 走 DeepSeek 逐行转写图片；`/bot-order` 对图片及 `parseText` 未能处理的口语/改量文字调用 DeepSeek。`wechat-kf.mjs` 在 `KF_CLOUD_TEXT=1` 时将非标准文字透传给 `/bot-order`。若同时开启 `LOCAL_AI=1`，云端非人为中断异常可回退本机 Ollama。
+
 ## 2026-12-23 · 微信智能匹配（未发布）
 
 kf-match.mjs 在本机用外部货号、车型、方向和部件筛选。sourceCode 记录外部编号，directionNote 保留非分侧商品的原文方向，不切换库存口径。suggestions、recommendation 仅供核对。至多 40 行各 5 项候选以固定部件和配置词、临时序号发往 DeepSeek，18 秒超时回退本机，返回值仅可调整无冲突的本地候选顺序。POST /kf-preview 限管理员、有效会话、微信草稿和对应版本，只读且不覆盖已选项。新单在等待模型后复查去重和数据版本。历史记录仅在本机按客户显示。

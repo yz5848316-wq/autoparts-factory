@@ -4,7 +4,8 @@ import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {parseText,parseWorkbook,draftLines} from './bot-order.mjs'
-import {modelSettings,extractSyntheticOrder} from './cloud-order.mjs'
+import {modelSettings,extractSyntheticOrder,extractCloudOrder,transcribeCloudImage} from './cloud-order.mjs'
+import {processKfMessage} from './wechat-kf.mjs'
 import {handleMessage,localDraftClient} from './wechat-order.mjs'
 import {blank} from './ledger.mjs'
 
@@ -152,4 +153,62 @@ test('合同总计公式和尾部条款与商品明细分开，禁止跳过不�
  assert.throws(()=>parseWorkbook(make(undefined,6)))
  assert.throws(()=>parseWorkbook(make(undefined,5,['丙型','侧杠',1])))
  assert.throws(()=>parseWorkbook(make(undefined,5,[],true)))
+})
+test('云端整单提取、看图转写及微信客服口语透传（模拟请求）',async()=>{
+ const fakeJpeg=Buffer.from([255,216,255,217]).toString('base64')
+ let calls=0
+ const request=async(url,options)=>{
+  calls++
+  const body=JSON.parse(options.body)
+  if(body.messages[0].content.includes('lines')){
+   return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({lines:['合成前杠 2件','合成后杠 3个']})}}]})}
+  }
+  return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({items:[{word:'合成前杠',q:3,side:'',unit:'件'}]})}}]})}
+ }
+ const ocr=await transcribeCloudImage(fakeJpeg,{key:'override-key',request})
+ assert.equal(ocr.text,'合成前杠 2件\n合成后杠 3个')
+ const extracted=await extractCloudOrder('合成前杠2件改成3件',{key:'override-key',request})
+ assert.equal(extracted[0].q,3)
+ assert.equal(calls,2)
+ await assert.rejects(transcribeCloudImage('not-jpeg',{key:'override-key',request}))
+ const ac=new AbortController()
+ ac.abort()
+ await assert.rejects(extractCloudOrder('合成前杠 2件',{key:'override-key',signal:ac.signal,request:async(_,o)=>{o.signal.throwIfAborted()}}))
+ const drafts=[]
+ await processKfMessage({origin:3,open_kfid:'kf1',external_userid:'u1',send_time:200,msgid:'m1',msgtype:'text',text:{content:'合成前杠 2件改成3件'}},{
+  account:'kf1',allowed:new Set(['u1']),notBefore:100,
+  api:{download:async()=>{},reply:async()=>{}},
+  createDraft:async p=>{drafts.push(p);return {orderId:9,count:1,unmatched:0}},
+  cloudText:true
+ })
+ assert.equal(drafts.length,1)
+ assert.equal(drafts[0].cloud,true)
+ assert.equal(drafts[0].raw,'合成前杠 2件改成3件')
+})
+test('CLOUD_ORDER 开启后网页端 /ai 可独立启用并支持完整品名本地秒匹配',{timeout:30000},async t=>{
+ const port=39000+process.pid%5000,url='http://127.0.0.1:'+port
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',CLOUD_ORDER:'1',BOT_MODEL_KEY:'synthetic-cloud-key'}})
+ t.after(()=>child.kill())
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ let cookie='',session=''
+ async function auth(action,fields={}){
+  const r=await fetch(url+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action,...fields})})
+  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+  const result=await r.json()
+  if(result.id)session=result.id
+  return result
+ }
+ const api=async(op,fields={})=>(await fetch(url+'/api',{method:op?'POST':'GET',headers:{cookie,'x-key':session},body:op?JSON.stringify({user:crypto.randomUUID(),op,token:crypto.randomUUID(),...fields}):undefined})).json()
+ await auth('init',{name:'合成管理',next:password})
+ await auth('login',{name:'合成管理',password})
+ await auth('status')
+ const data=await api()
+ await api('catalog',{type:'p',rev:data.rev,name:'合成前杠',price:3})
+ const statusRes=await (await fetch(url+'/ai',{headers:{cookie,'x-key':session}})).json()
+ assert.equal(statusRes.enabled,true)
+ const matchRes=await (await fetch(url+'/ai',{method:'POST',headers:{cookie,'x-key':session,'Content-Type':'application/json'},body:JSON.stringify({input:'合成前杠 2件'})})).json()
+ assert.equal(matchRes.exact,true)
+ assert.equal(matchRes.catalogAI,true)
+ assert.equal(matchRes.items[0].q,2)
 })

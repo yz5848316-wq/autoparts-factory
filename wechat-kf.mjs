@@ -86,7 +86,7 @@ export function createKfClient({corpId,secret},request=fetch){
   }
  }
 }
-export async function processKfMessage(message,{account,allowed,notBefore,api,createDraft,syntheticText=false}){
+export async function processKfMessage(message,{account,allowed,notBefore,api,createDraft,syntheticText=false,cloudText=false}){
  if(message.origin!==3||message.open_kfid!==account||!allowed.has(message.external_userid))return
  fail(Number.isInteger(message.send_time),'消息时间无效')
  if(message.send_time<notBefore)return
@@ -98,6 +98,8 @@ export async function processKfMessage(message,{account,allowed,notBefore,api,cr
   if(syntheticText){
    fail(typeof raw==='string'&&/^测试/.test(raw)&&raw.length<=3000,'隔离云端仅处理合成文字')
    payload={raw,synthetic:true}
+  }else if(cloudText){
+   try{payload={raw,items:parseText(raw)}}catch{fail(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'请提供 1–3000 字订单');payload={raw,cloud:true}}
   }else payload={raw,items:parseText(raw)}
  }else if(message.msgtype==='image'){
   const {bytes}=await api.download(message.image?.media_id,4*1024*1024)
@@ -151,7 +153,7 @@ async function main(){
   running=true
   try{const current=pendingToken;pendingToken=''
    await syncKf({api,account,state,save,token:current,processMessage:async msg=>{
-    try{await processKfMessage(msg,{account,allowed,notBefore:state.notBefore,api,createDraft,syntheticText:env.KF_SYNTHETIC_TEXT==='1'})}
+    try{await processKfMessage(msg,{account,allowed,notBefore:state.notBefore,api,createDraft,syntheticText:env.KF_SYNTHETIC_TEXT==='1',cloudText:env.KF_CLOUD_TEXT==='1'})}
     catch{console.error('微信客服消息处理失败，保留游标供重试');throw Error('处理失败')}
    }})
   }catch{console.error('微信客服同步异常，等待后续重试')}
@@ -183,7 +185,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
  main().catch(()=>{console.error('微信客服启动失败，请核对配置');process.exitCode=1})
 
 // 原站无公网入口。失败行不阻塞同页后续订单，重试沿用相同消息编号。
-export async function pollDrafts({api,account,allowed,state,save,createDraft,notify}){
+export async function pollDrafts({api,account,allowed,state,save,createDraft,notify,cloudText=false}){
  const silent={download:(...args)=>api.download(...args),reply:async()=>{}}
  const failed=new Set()
  await syncKf({api,account,state,processMessage:async message=>{
@@ -192,7 +194,7 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
   const id=hash(String(message.msgid))
   if(state.done?.includes(id))return
   let draft
-  try{draft=await processKfMessage(message,{account,allowed,notBefore:state.notBefore,api:silent,createDraft})}
+  try{draft=await processKfMessage(message,{account,allowed,notBefore:state.notBefore,api:silent,createDraft,cloudText})}
   catch{
    const attempts=(state.retry?.[id]||0)+1
    state.retry={...state.retry,[id]:attempts}

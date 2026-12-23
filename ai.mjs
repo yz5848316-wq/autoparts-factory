@@ -41,7 +41,7 @@ function failure(e){
  return e.message.startsWith('模型')?e.message:'模型返回的商品、方向或数量字段无效'
 }
 // 仅放行整单逐行唯一的完整品名 + 明确件数；改量、歧义、包装交给复核。
-function exactOrder(input,products){
+export function exactOrder(input,products){
  const parts=clauses(input)
  if(!parts.length||parts.length>50||/取消|不要|改成|改为|改到|左右各|延期|不用|推迟/.test(input))return
  const items=[]

@@ -1190,7 +1190,7 @@ async function readListPhoto(file){
   ctx.drawImage(img,0,0,canvas.width,canvas.height)
   const body=canvas.toDataURL('image/jpeg',.9).split(',')[1]
   if(!body||body.length>5600000)throw Error('图片过大，请裁剪')
-  status.textContent='本机 AI 正在逐行转写，暂未保存…'
+  status.textContent='AI 正在逐行转写，暂未保存…'
   job.stage='正在转写图片'
   const result=await recognize(job,'/order-ocr',body,160000)
   if(!active())return
@@ -1349,14 +1349,14 @@ async function previewAI(button){
  const previewRev=d.rev
  const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
- form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
+ form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.cloudAI?'DeepSeek 对照商品库 · 请核对改量、取消和漏项':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
  const {word,side,q,unit}=precise
  const suggested=prod(precise.product)
  const m=result.byCode?null:learning.lookup(d,previewClient,raw,{word,side,unit})
  const auto=(!m||!m.blocked&&m.p===(result.catalogAI?suggested?.id:precise.candidates?.[0]?.x.id))&&(result.catalogAI?!precise.conflict&&!!suggested&&suggested.price!==null&&(!side||sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R')):precise.auto)
  let candidates=precise.candidates??aiCandidates(word,side,purchases)
  if(result.catalogAI||result.byCode){
- const list=[suggested,prod(precise.alternative),...candidates.map(c=>c.x),...d.p].filter(Boolean)
+ const list=[suggested,prod(precise.alternative),...(precise.suggestions||[]).map(prod),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
  if(m?.prior)candidates=[{x:prod(m.p)},...candidates.filter(c=>c.x.id!==m.p)]
