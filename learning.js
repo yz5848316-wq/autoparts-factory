@@ -79,12 +79,12 @@ globalThis.learning=(()=>{
   if(b.action==='纠错'&&(p===s.p||!d.p.some(x=>x.id===p&&x.price!=null)))throw Error('请选择另一件有售价的商品')
   d.learning.push({action:b.action,c:s.c,k:s.k,p,role:b.role,at:Date.now(),perPart:true})
  }
- function lookup(d,c,raw,l){
+ function lookup(d,c,raw,l,known){
   if(!c)return
   const k=key(raw,l)
   if(!k)return
   const part=partIdentity(k)
-  const a=states(d).filter(s=>s.part===part)
+  const a=(known||states(d)).filter(s=>s.part===part)
   const s=a.find(s=>s.c===c)||a.find(s=>s.global&&(!s.globalKey||s.globalKey===k))
   if(!s||s.status==='撤销')return
   const x=d.p.find(x=>x.id===s.p)
@@ -184,3 +184,23 @@ globalThis.learning=(()=>{
  }
  return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey,codeKeys,matchesCode}
 })()
+
+// 同一客户的旧记录可能缺单位。仅作候选提示，不合并学习次数、不跨客户推断。
+learning.orderHistory=function(d,order){
+ const norm=s=>s.normalize('NFKC').toUpperCase().replace(/\s/g,'')
+ const states=learning.states(d)
+ return order.lines.map(l=>{
+  const word=norm(l.word)
+  const matches=states.filter(s=>{
+   if(!order.client||s.c!==order.client||s.n<1||!['候选','优先推荐','可预选'].includes(s.status))return false
+   const [context,text,side,unit]=JSON.parse(s.part)
+   if(context||!text||unit&&unit!==l.unit||side&&side!==(l.side||word.match(/[左右]/)?.[0]))return false
+   return word===text
+  })
+  const exact=learning.lookup(d,order.client,order.raw,l,states)
+  if(exact?.blocked)return null
+  const s=exact?.n?exact:matches.length===1?matches[0]:null
+  if(!s||!d.p.some(x=>x.id===s.p&&x.price!=null))return null
+  return {p:s.p,n:s.n,label:exact?.n?s.status:'历史叫法相同，核对单位'}
+ })
+}

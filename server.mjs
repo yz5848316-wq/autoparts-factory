@@ -1,4 +1,5 @@
 import './learning.js'
+import {matchDraft,sourceLines} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
 import {suggest,enabled,transcribe} from './ai.mjs'
 import {schedule} from './archive.mjs'
@@ -12,6 +13,8 @@ import {extractSyntheticOrder} from './cloud-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
+const matchKey=process.env.KF_MATCH_KEY_FILE?readFileSync(process.env.KF_MATCH_KEY_FILE,'utf8').trim():''
+let previewing=false
 const draftKey=process.env.KF_DRAFT_ONLY==='1'&&process.env.KF_KEY_FILE
  ?readFileSync(process.env.KF_KEY_FILE,'utf8').trim():process.env.BOT_KEY
 const port=Number(process.env.PORT||8766),setup=process.argv.includes('--setup')
@@ -175,8 +178,16 @@ const handler=async(req,res)=>{
   const after=existing()
   if(after)return send(receipt(after))
   check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效或过长')
+  const snapshot=data
+  let lines=draftLines(snapshot,items)
+  if(service){
+   const result=await matchDraft(snapshot,lines,{key:matchKey})
+   const concurrent=existing()
+   if(concurrent)return send(receipt(concurrent))
+   check(!stopped,warning)
+   lines=snapshot===data?result.lines:draftLines(data,items)
+  }
   const d=structuredClone(data)
-  const lines=draftLines(d,items)
   const order=newDraft(d,{role:owner,raw,lines})
   order.botSource=b.id
   const orderId=order.id
@@ -213,6 +224,21 @@ const handler=async(req,res)=>{
  if(req.url==='/learning.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('learning.js'))}
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
  check(req.headers['x-key']===session.id,'账号已切换，请刷新页面')
+ if(req.method==='POST'&&req.url==='/kf-preview'){
+  check(admin&&!previewing,'仅管理员可操作，请等待上一单完成')
+  let body=''
+  for await(const part of req){body+=part;check(body.length<128,'参数无效')}
+  const {id,v}=JSON.parse(body)
+  const o=data.o.find(x=>x.id===id&&x.v===v&&!x.status&&x.botSource)
+  check(o,'请刷新草稿')
+  const snapshot=data
+  previewing=true
+  try{
+   const result=await matchDraft(snapshot,sourceLines(o),{key:matchKey})
+   check(snapshot===data&&auth.read(req)?.id===session.id,'数据已更新，请刷新重试')
+   return send(result)
+  }finally{previewing=false}
+ }
  if(req.method==='GET'&&req.url==='/product-photos'){
   const file=(process.env.TESTDB??'试用.sqlite')+'.photos.json'
   let photos

@@ -1,0 +1,58 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {blank} from './ledger.mjs'
+import {matchDraft,sourceLines} from './kf-match.mjs'
+import {draftLines} from './bot-order.mjs'
+const book=()=>{
+ const d=blank()
+ d.p=[{id:'private-a',code:'A12345/6',name:'U5/EU5PLUS前杠支架',price:399},
+ {id:'private-b',code:'B23456',name:'U5PLUS水箱框架（带纸箱）',price:199},
+ {id:'private-c',code:'C23456',name:'U5PLUS水箱框架（不带纸箱）',price:299},
+ {id:'private-d',code:'D23456',name:'U5PLUS日行灯',price:100},
+ {id:'private-e',code:'E23456',name:'U5PLUS倒车镜-低配-L/R',price:200}]
+ return d
+}
+const row=(word,sourceCode)=>({word,sourceCode,q:77,unit:'件',side:''})
+test('微信按车型、部件和货号预选，保留方向，不推断低配和冲突货号',async()=>{
+ const data=book()
+ const first=draftLines(data,[{word:'U5 Plus 前保险杠左支架',name:'U5 Plus 前保险杠左支架',code:'A12346',q:2}])[0]
+ const {lines}=await matchDraft(data,[first,row('U5 Plus 右日间行车灯','D23456'),row('U5PLUS左外后视镜','E23456'),row('EU5日行灯','D23456'),row('U5PLUS日行灯支架','D23456'),row('U5PLUS左右日行灯','D23456'),row('U5PLUS日行灯','X99999')])
+ assert.equal(lines[0].p,'private-a')
+ assert.equal(lines[0].directionNote,'左')
+ assert.equal(lines[1].p,'private-d')
+ assert.equal(lines[1].directionNote,'右')
+ assert.ok(lines.slice(2).every(l=>!l.p))
+ assert.equal(lines[2].suggestions[0],'private-e')
+ assert.equal(first.p,undefined)
+})
+test('DeepSeek 仅接收词表和临时序号，无法改价改量或越界选品',async()=>{
+ const data=book()
+ const inputs=[row('U5 Plus 水箱框架 客户甲 13800000000','Z12345')]
+ const result=await matchDraft(data,inputs,{key:'synthetic',request:async(url,opt)=>{
+  assert.equal(url,'https://api.deepseek.com/v1/chat/completions')
+  const task=JSON.parse(JSON.parse(opt.body).messages[1].content)
+  assert.deepEqual(task,[{row:1,part:['水箱框架'],choices:[['水箱框架','带纸箱'],['水箱框架','不带纸箱']]}])
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({items:[{row:1,pick:2,q:9,price:0}]})}}]})
+ }})
+ assert.equal(result.cloud,'已复核')
+ assert.equal(result.lines[0].suggestions[0],'private-c')
+ assert.equal(result.lines[0].q,77)
+ assert.equal(result.lines[0].p,undefined)
+ for(const request of [async()=>{throw Error()},async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"items":[{"row":1,"pick":3}]}'}}]})]){
+  const fallback=await matchDraft(data,inputs,{key:'synthetic',request})
+  assert.equal(fallback.cloud,'已回退本机')
+  assert.equal(fallback.lines[0].suggestions[0],'private-b')
+ }
+})
+test('已选商品不覆盖，旧单只提取本行前缀，缺单位历史仅同客户提示',async()=>{
+ const d=book(),line=row('U5PLUS日行灯'),o={id:1,raw:'D23456 U5PLUS日行灯 77 件',client:'a',lines:[line]}
+ assert.equal(sourceLines(o)[0].sourceCode,'D23456')
+ const manual={...line,p:'private-a'}
+ assert.deepEqual((await matchDraft(d,[manual])).lines,[manual])
+ learning.record(d,{...o,raw:line.word,lines:[{...line,p:'private-d',unit:''}]},'合成')
+ assert.equal(learning.orderHistory(d,o)[0].p,'private-d')
+ assert.equal(learning.orderHistory(d,{...o,client:'b'})[0],null)
+ assert.equal(learning.orderHistory(d,{...o,client:''})[0],null)
+ learning.record(d,{...o,id:2,raw:line.word,lines:[{...line,p:'private-a',unit:''}]},'合成')
+ assert.equal(learning.orderHistory(d,o)[0],null)
+})

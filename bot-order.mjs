@@ -92,7 +92,7 @@ export function draftLines(data,items){
   fail(typeof word==='string'&&word.trim()&&word.length<=200&&Number.isInteger(q)&&q>0&&q<=9999&&
    ['','左','右'].includes(side)&&typeof unit==='string'&&unit.length<=8&&
    typeof code==='string'&&code.length<=100&&typeof name==='string'&&name.length<=200,'订单明细无效')
-  const line={word,q,side,unit,ai:true}
+  const line={word,q,side,unit,ai:true,...(code?{sourceCode:code}:{})}
   const combined=!code&&word.match(/^(\S+)\s+(.+)$/)
   const identifier=code||(combined?.[1]||word)
   const label=name||(combined?.[2]||'')

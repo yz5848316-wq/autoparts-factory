@@ -56,3 +56,6 @@
 
 !/wechat-kf.mjs
 !/wechat-kf.test.mjs
+
+!/kf-match.mjs
+!/kf-match.test.mjs
