@@ -186,6 +186,6 @@ node safety.mjs rescue ./练习副本.sqlite ./隔离核对.sqlite 确认停服�
 
 机器人需 Node 22 或以上，在仓库运行 `npm ci --ignore-scripts` 安装锁定 SDK。网站仍可独立启动。独立凭证目录权限 700；凭证、配对文件、订单和日志不纳入 Git。机器人和网站分别配置同一个 64 位十六进制随机专用凭证 `BOT_KEY`，网站另设 `BOT_OWNER` 为已启用的开单员账号名。默认未配置即拒绝接口。
 
-配对时设置 `BOT_STORAGE` 指向独立凭证目录，在 Mac 本机交互终端运行 `node wechat-order.mjs --pair`，扫码绑定后按终端一次性挑战发送私聊，SDK 登录凭证和身份保存在该目录。正常接收使用相同目录及专用凭证，`BOT_SITE` 指向本机网站地址，自签 HTTPS 证书通过 `BOT_CA_FILE` 指定现有可信证书，运行 `node wechat-order.mjs`。扫码及配对尚未实机验收。
+配对时设置 `BOT_STORAGE` 指向独立凭证目录，在 Mac 本机交互终端运行 `node wechat-order.mjs --pair`，扫码绑定后按终端一次性挑战发送私聊，SDK 登录凭证和身份保存在该目录。正常接收使用相同目录及专用凭证，`BOT_SITE` 指向本机网站地址，自签 HTTPS 证书通过 `BOT_CA_FILE` 指定现有可信证书，运行 `node wechat-order.mjs`。扫码及单员工配对、文字消息已实机验收。手机上应使用扫码账号的 ClawBot 会话，Mac 显示及普通聊天转发受客户端能力影响。`BOT_DIAGNOSTIC=1` 可记录消息种类及处理阶段。
 
 隔离内存服务可设置 `BOT_SYNTHETIC_CLOUD=1`、`BOT_MODEL_KEY`，可选 `BOT_MODEL_URL` 和 `BOT_MODEL`（默认 DeepSeek）。仅提交合成订单模型测试请求，磁盘账套禁用此云端适配器。本轮原服务未重启，暂不在原账套执行上述启动配置。

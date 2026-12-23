@@ -1,8 +1,10 @@
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto'
 import {request as httpsRequest} from 'node:https'
 import {request as httpRequest} from 'node:http'
-import {readFileSync,writeFileSync,mkdirSync,lstatSync,existsSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync,lstatSync,existsSync,mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {promisify} from 'node:util'
 import {pathToFileURL} from 'node:url'
 import {execFile} from 'node:child_process'
 import {parseText,parseWorkbook} from './bot-order.mjs'
@@ -24,37 +26,59 @@ export function localDraftClient(url,key,ca){
   req.end(JSON.stringify(body))
  })
 }
-export async function handleMessage(bot,msg,{allowed,createDraft}){
- if(!allowed.has(msg.userId)||msg.raw?.group_id)return
+async function imagePayload(bytes){
+ if(bytes.length>4*1024*1024)throw Error('图片过大')
+ if(bytes[0]===255&&bytes[1]===216)return {image:Buffer.from(bytes).toString('base64')}
+ if(process.platform!=='darwin'||!Buffer.from(bytes).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('图片格式无法读取')
+ const dir=mkdtempSync(join(tmpdir(),'factory-bot-image-'))
  try{
+  const source=join(dir,'source.png'),target=join(dir,'order.jpg')
+  writeFileSync(source,bytes,{mode:0o600})
+  await promisify(execFile)('/usr/bin/sips',['-s','format','jpeg','-Z','2000',source,'--out',target],{timeout:15000})
+  const converted=readFileSync(target)
+  if(converted.length>4*1024*1024)throw Error('转换后图片过大')
+  return {image:converted.toString('base64')}
+ }finally{rmSync(dir,{recursive:true,force:true})}
+}
+export async function handleMessage(bot,msg,{allowed,createDraft,onEvent=()=>{}}){
+ if(!allowed.has(msg.userId)||msg.raw?.group_id)return
+ let stage='消息校验'
+ const images=msg.images||[],files=msg.files||[]
+ const kind=images.length?'图片':files.length?'附件':'文字'
+ try{
+  onEvent(kind,'收到')
   const messageId=msg.messageId||msg.raw?.client_id
   if(messageId==null||String(messageId)==='')throw Error('缺少稳定消息编号，请重新发送')
   const id=createHash('sha256').update(JSON.stringify([msg.userId,String(messageId)])).digest('hex')
-  const images=msg.images||[],files=msg.files||[]
   if(images.length+files.length>1)throw Error('请每次发送一张清单或一个表格')
   if((images.length||files.length)&&msg.raw?.item_list?.some(item=>item.text_item?.text?.trim()))throw Error('请单独发送订单附件')
   let payload
-  if(files.length){
+  if(files.length||images.length){
    const file=files[0]
-   if(file.size>12*1024*1024)throw Error('表格超过 12 MB')
-   if(!/\.(xlsx|xls|csv)$/i.test(file.fileName||file.filename||file.name||''))throw Error('请发送 Excel 或 CSV 表格')
+   const filename=file?.fileName||file?.filename||file?.name||''
+   const picture=!!images.length||/\.(jpe?g|png)$/i.test(filename)
+   if(file&&(!picture&&!/\.(xlsx|xls|csv)$/i.test(filename)||file.size>(picture?4:12)*1024*1024))throw Error('文件格式或大小无效')
+   stage='下载附件'
    const media=await bot.download(msg)
    if(!media?.data)throw Error('附件下载失败')
-   const bytes=media.data
-   const items=parseWorkbook(bytes)
-   payload={items,raw:items.map(x=>[x.code,x.name||x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')}
-  }else if(images.length){
-   const media=await bot.download(msg)
-   if(!media?.data)throw Error('附件下载失败')
-   const bytes=media.data
-   if(bytes.length>4*1024*1024||bytes[0]!==255||bytes[1]!==216)throw Error('请发送 4 MB 以内 JPEG 图片')
-   payload={image:Buffer.from(bytes).toString('base64')}
+   stage='解析附件'
+   if(picture)payload=await imagePayload(media.data)
+   else{
+    const items=parseWorkbook(media.data)
+    payload={items,raw:items.map(x=>[x.code,x.name||x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')}
+   }
   }else{
+   stage='解析文字'
    payload={raw:msg.text,items:parseText(msg.text)}
   }
+  stage='网站生成草稿'
   const result=await createDraft({id,...payload})
+  onEvent(kind,'草稿已保存')
+  stage='微信回复'
   await bot.reply(msg,'已生成待确认订单 #'+result.orderId+'，共 '+result.count+' 行，'+result.unmatched+' 行待选商品。请在工厂网站核对客户、商品、数量与方向后确认。')
+  onEvent(kind,'已回复')
  }catch{
+  onEvent(kind,stage+'失败')
   await bot.reply(msg,'订单尚未处理完成。请先查看网站是否已有草稿，再检查订单格式、附件和联网情况后重试。')
  }
 }
@@ -98,7 +122,7 @@ async function main(){
  const createDraft=localDraftClient(process.env.BOT_SITE||'https://127.0.0.1:8878',key,
   process.env.BOT_CA_FILE?readFileSync(process.env.BOT_CA_FILE):undefined)
  let pending=Promise.resolve()
- bot.onMessage(msg=>{pending=pending.then(()=>handleMessage(bot,msg,{allowed,createDraft})).catch(()=>{})})
+ bot.onMessage(msg=>{pending=pending.then(()=>handleMessage(bot,msg,{allowed,createDraft,onEvent:process.env.BOT_DIAGNOSTIC==='1'?((kind,state)=>console.log(kind,state)):undefined})).catch(()=>{})})
  await bot.start()
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)

@@ -15,7 +15,7 @@
 
 ## 微信专属开单机器人 · 2026-12-23 规划
 
-用户选择 WeChatBot SDK 自研专属机器人，指定 DeepSeek V4.1 Flash 为主力模型且保留切换能力。沿用现有试用站及账套。数据外发范围、试用绑定及部署待确认。第一批实现见 [变更记录](CHANGELOG.md)，SDK 支持扫码绑定及文字、图片和文件接收下载，尚无本项目实机验证。[SDK](https://github.com/corespeed-io/wechatbot/tree/main/nodejs)
+用户选择 WeChatBot SDK 自研专属机器人，指定 DeepSeek V4.1 Flash 为主力模型且保留切换能力。沿用现有试用站及账套。数据外发范围与原站部署待确认。第一批实现见 [变更记录](CHANGELOG.md)，实际扫码、配对和文字消息已通过，Mac 图片发送失败、Excel 未收到，手机附件及转发待验。[SDK](https://github.com/corespeed-io/wechatbot/tree/main/nodejs)
 
 ### 处理流程
 
