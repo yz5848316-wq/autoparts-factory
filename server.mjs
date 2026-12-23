@@ -7,6 +7,8 @@ import {access} from './access.mjs'
 import {readFileSync} from 'node:fs'
 import {accounts} from './auth.mjs'
 import {execFile} from 'node:child_process'
+import {botAuthorized,draftLines,parseText} from './bot-order.mjs'
+import {extractSyntheticOrder} from './cloud-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
@@ -44,6 +46,11 @@ function snap(){db.prepare('INSERT INTO snapshots VALUES(?,?)').run(Date.now(),J
 let stamp=0
 const locks=Object.create(null),seen=new Set()
 function check(x,msg='资料不完整'){if(!x)throw Error(msg)}
+function newDraft(d,{role,client='',raw,nick='',lines}){
+ const order={owner:role,id:(d.o[0]?.id||0)+1,client,raw,nick,lines,status:0,v:1,time:Date.now(),role}
+ d.o.unshift(order)
+ return order
+}
 function apply(d,b){
  const {op,id,user,role}=b, now=Date.now()
  check(typeof user==='string'&&user.length>8&&role)
@@ -71,8 +78,8 @@ function apply(d,b){
  }
  if(op==='new'){
  check(b.raw?.trim()&&b.raw.length<=3000&&Array.isArray(b.lines)&&b.lines.length)
- const order={owner:role,id:(d.o[0]?.id||0)+1,client:b.client||'',raw:b.raw,nick:b.nick||'',lines:b.lines,status:0,v:1,time:now,role}
- d.o.unshift(order);locks[order.id]={user,role,end:now+45000};return order.id
+ const order=newDraft(d,{role,client:b.client||'',raw:b.raw,nick:b.nick||'',lines:b.lines})
+ locks[order.id]={user,role,end:now+45000};return order.id
  }
  const o=d.o.find(x=>x.id===id);check(o,'找不到订单')
  const l=locks[id]
@@ -129,6 +136,58 @@ const handler=async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
  if(!network.accept(req)){res.statusCode=403;return send({error:'访问来源或设备未获授权'})}
+ if(req.method==='POST'&&req.url==='/bot-order'){
+  const owner=process.env.BOT_OWNER
+  if(!botAuthorized(req,process.env.BOT_KEY)||!owner||!auth.activeClerk(owner)){
+   res.statusCode=403;return send({error:'机器人未获授权'})
+  }
+  check(!stopped,warning)
+  let body='';req.setEncoding('utf8')
+  for await(const part of req){body+=part;check(body.length<=6000000,'订单过大')}
+  const b=JSON.parse(body)
+  check(typeof b.id==='string'&&/^[a-f0-9]{64}$/.test(b.id),'消息编号无效')
+  const existing=()=>data.o.find(o=>o.botSource===b.id&&o.owner===owner)
+  const receipt=o=>({orderId:o.id,count:o.lines.length,unmatched:o.lines.filter(l=>!l.p).length})
+  const before=existing()
+  if(before)return send(receipt(before))
+  let raw=b.raw,items=b.items
+  const synthetic=process.env.TESTDB===':memory:'&&process.env.BOT_SYNTHETIC_CLOUD==='1'
+  if(b.image){
+   if(synthetic){
+    check(typeof b.image==='string'&&b.image.length<=5600000&&b.image.startsWith('/9j/'),'图片无效')
+    items=await extractSyntheticOrder([{type:'text',text:'转写图片清单'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.image}}])
+    raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
+   }else{
+    raw=(await transcribe(b.image)).text
+    items=parseText(raw)
+   }
+  }else if(synthetic&&b.synthetic===true){
+   check(typeof raw==='string'&&raw.length<=3000,'订单原文无效')
+   items=await extractSyntheticOrder(raw)
+  }
+  check(!stopped,warning)
+  check(auth.activeClerk(owner),'机器人账号已停用')
+  const after=existing()
+  if(after)return send(receipt(after))
+  check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效或过长')
+  const d=structuredClone(data)
+  const lines=draftLines(d,items)
+  const order=newDraft(d,{role:owner,raw,lines})
+  order.botSource=b.id
+  const orderId=order.id
+  d.rev++
+  d.audit.unshift({at:Date.now(),op:'new',role:owner,info:String(orderId)})
+  protect(()=>{
+   book.auto?.space()
+   book.guard()
+   db.exec('BEGIN IMMEDIATE')
+   try{book.guard();check(save.run(JSON.stringify(d)).changes===1);db.exec('COMMIT')}
+   catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e}
+   book.saved()
+  })
+  data=d;stamp++
+  return send(receipt(order))
+ }
  const session=auth.read(req)
  if(req.method==='POST'&&req.url==='/auth'){
   check(req.headers['x-factory']==='1')

@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {parseText,parseWorkbook,draftLines} from './bot-order.mjs'
+import {modelSettings,extractSyntheticOrder} from './cloud-order.mjs'
+import {handleMessage,localDraftClient} from './wechat-order.mjs'
+import {blank} from './ledger.mjs'
+
+const XLSX=createRequire(import.meta.url)('./xlsx.full.min.js')
+const workbook=rows=>{
+ const wb=XLSX.utils.book_new()
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'合成')
+ return XLSX.write(wb,{type:'buffer',bookType:'xlsx'})
+}
+test('文字与 Excel 解析、重号及方向留待确认',()=>{
+ const data=blank()
+ data.p=[{id:'a',code:'A12345/6',name:'合成前杠',price:3,cat:'外观'},{id:'b',name:'合成后杠',code:'B12345',price:4,cat:'外观'}]
+ assert.deepEqual(parseText('合成前杠 2件\nA12346 × 3').map(x=>x.q),[2,3])
+ assert.throws(()=>parseText('合成前杠 2件，改为3件'))
+ const items=parseWorkbook(workbook([['合成合同'],['货号','品名','数量'],['A12346','合成前杠',2],['B12345','合成后杠',3],['合计','',5]]))
+ assert.equal(items.length,2)
+ assert.deepEqual(draftLines(data,items).map(x=>x.p),['a','b'])
+ data.p.push({...data.p[0],id:'c'})
+ assert.equal(draftLines(data,items)[0].p,undefined)
+ assert.throws(()=>parseWorkbook(workbook([['品名','数量'],['合成前杠','']])))
+})
+test('DeepSeek 默认模型、替换模型及严格校验（模拟请求）',async()=>{
+ assert.equal(modelSettings({}).model,'deepseek-flash')
+ assert.equal(modelSettings({BOT_MODEL:'alternate',BOT_MODEL_URL:'https://example.invalid/v1/chat/completions'}).model,'alternate')
+ assert.throws(()=>modelSettings({BOT_MODEL_URL:'http://example.invalid'}))
+ const env={BOT_MODEL_KEY:'synthetic-key',BOT_SYNTHETIC_CLOUD:'1'}
+ let requestBody
+ const request=async(url,options)=>{
+  assert.equal(url,'https://api.deepseek.com/v1/chat/completions')
+  requestBody=JSON.parse(options.body)
+  return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({items:[{word:'合成前杠',q:2,side:'',unit:'件'}]})}}]})}
+ }
+ assert.equal((await extractSyntheticOrder('合成订单',{env,request}))[0].q,2)
+ assert.equal(requestBody.model,'deepseek-flash')
+ assert.equal(requestBody.thinking.type,'disabled')
+ await assert.rejects(extractSyntheticOrder('合成订单',{env:{},request}))
+ await assert.rejects(extractSyntheticOrder('合成订单',{env,request:async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'{"items":[{"word":"合成","q":0}]}'}}]})})}))
+})
+test('微信 SDK 兼容的文字、Excel 和 JPEG 接收，陌生用户忽略',async()=>{
+ const sent=[],payloads=[]
+ const bot={reply:async(_,text)=>sent.push(text),download:async msg=>msg.media}
+ const opts={allowed:new Set(['staff']),createDraft:async b=>{payloads.push(b);return {orderId:1,count:1,unmatched:0}}}
+ const message={userId:'staff',messageId:'1',text:'合成前杠 2件'}
+ await handleMessage(bot,{...message,userId:'stranger'},opts)
+ assert.equal(payloads.length,0)
+ await handleMessage(bot,message,opts)
+ await handleMessage(bot,{...message,messageId:'2',text:'合成.xlsx',files:[{fileName:'合成.xlsx'}],media:{data:workbook([['货号','数量'],['T12345',2]])}},opts)
+ await handleMessage(bot,{...message,messageId:'3',text:'[image]',images:[{}],media:{data:Buffer.from([255,216,255,217])}},opts)
+ assert.equal(payloads.length,3)
+ assert.equal(payloads[1].items[0].code,'T12345')
+ assert.ok(payloads[2].image.startsWith('/9j/'))
+ assert.equal(sent.length,3)
+})
+test('本机草稿接口、账号权限、并发防重且不记账',{timeout:30000},async t=>{
+ const port=32000+process.pid%5000,url='http://127.0.0.1:'+port,key='a'.repeat(64)
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',BOT_KEY:key,BOT_OWNER:'合成员工',BOT_SYNTHETIC_CLOUD:'0'}})
+ t.after(()=>child.kill())
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ let cookie='',session=''
+ async function auth(action,fields={}){
+  const r=await fetch(url+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action,...fields})})
+  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+  const result=await r.json()
+  if(result.id)session=result.id
+  return result
+ }
+ const api=async(op,fields={})=>(await fetch(url+'/api',{method:op?'POST':'GET',headers:{cookie,'x-key':session},body:op?JSON.stringify({user:crypto.randomUUID(),op,token:crypto.randomUUID(),...fields}):undefined})).json()
+ const post=localDraftClient(url,key)
+ const payload={id:'b'.repeat(64),raw:'合成前杠 2件',items:parseText('合成前杠 2件')}
+ await assert.rejects(post(payload))
+ assert.deepEqual(await auth('init',{name:'合成管理',next:password}),{})
+ assert.deepEqual(await auth('login',{name:'合成管理',password}),{})
+ await auth('status')
+ assert.deepEqual(await auth('create',{name:'合成员工',level:'开单员',next:password,password}),{})
+ let data=await api()
+ data=await api('catalog',{type:'p',rev:data.rev,name:'合成前杠',price:3})
+ assert.equal(data.p.length,1)
+ await assert.rejects(localDraftClient(url,'c'.repeat(64))(payload))
+ const results=await Promise.all([post(payload),post(payload)])
+ assert.deepEqual(results[0],results[1])
+ assert.equal(results[0].unmatched,0)
+ data=await api()
+ assert.equal(data.o.length,1)
+ assert.equal(data.o[0].status,0)
+ assert.equal(data.o[0].client,'')
+ assert.equal(data.o[0].lines[0].q,2)
+ assert.equal(data.o[0].lines[0].price,3)
+ assert.equal(data.entries.length,0)
+ assert.equal(data.moves,undefined)
+ assert.deepEqual(data.locks,{})
+ assert.deepEqual(await auth('disable',{name:'合成员工',password}),{})
+ await assert.rejects(post({...payload,id:'d'.repeat(64)}))
+})

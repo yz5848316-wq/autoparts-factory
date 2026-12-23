@@ -193,5 +193,5 @@ export function accounts(file,setup,port,tls){
  function notice(s){
   return q("SELECT max(at) t FROM events WHERE action IN ('新登录','连续验证失败','恢复密码','重置员工密码','签发本人恢复码') AND at>? AND (name=? OR ?)").get(s.started,s.name,+(s.level==='管理员')).t
  }
- return {read,action,verify,touch,notice,close:()=>{clearInterval(timer);db.close()}}
+ return {read,action,verify,touch,notice,activeClerk:name=>!!q("SELECT 1 FROM users WHERE name=? AND disabled=0 AND level='开单员'").get(name),close:()=>{clearInterval(timer);db.close()}}
 }

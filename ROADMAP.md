@@ -15,7 +15,7 @@
 
 ## 微信专属开单机器人 · 2026-12-23 规划
 
-用户选择 WeChatBot SDK 自研专属机器人，本轮仅规划，沿用现有试用站及账套。具体云端模型、数据外发范围、试用绑定及部署待确认。SDK 文档声明 Node.js 支持扫码绑定、文字、图片和文件接收下载，尚无本项目实机验证。[SDK](https://github.com/corespeed-io/wechatbot/tree/main/nodejs)
+用户选择 WeChatBot SDK 自研专属机器人，指定 DeepSeek V4.1 Flash 为主力模型且保留切换能力。沿用现有试用站及账套。数据外发范围、试用绑定及部署待确认。第一批实现见 [变更记录](CHANGELOG.md)，SDK 支持扫码绑定及文字、图片和文件接收下载，尚无本项目实机验证。[SDK](https://github.com/corespeed-io/wechatbot/tree/main/nodejs)
 
 ### 处理流程
 
@@ -26,6 +26,8 @@
 - 管理员可启停机器人、取消任务、查看失败与费用，微信授权身份和业务操作审计可追溯。凭证隔离于账套及 Git；附件限大小与格式，按需短期保存。服务不需为微信通道开放公网端口，故障后可手工开单。
 
 ### 云端模型选型建议（未开通）
+
+用户决定以 DeepSeek V4.1 Flash 为主力，官方 API 模型名 `deepseek-flash`，支持图片理解与 JSON。百炼模型以下列原方案作为备选。DeepSeek 官方北京分时计费，输入未命中每百万 token 1/2 元，输出 4/8 元（闲/忙）。[DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [视觉接口](https://api-docs.deepseek.com/zh-cn/guides/vision/)
 
 首选阿里云百炼按量 API。以 `qwen3.8-flash` 为低成本快速文字匹配候选，`qwen3.7-plus` 为复杂文字备选，以 `qwen3-vl-plus` 或 `qwen3.5-plus` 为图片转写候选，先用相同合成样本盲测，按准确率、漏行、修正行、耗时与实际用量选定。模型适配层保留替换能力。初期知识和逐件纠错留在本机，使用实时检索，无需微调或建立云端商品知识库。百炼隐私说明称调用数据不会用于训练，但会按法律要求存储；真实原始订单、客户/供应商身份、价格及账本禁止传外部模型，本轮不启用云端。[模型目录](https://help.aliyun.com/zh/model-studio/models) · [隐私说明](https://help.aliyun.com/zh/model-studio/privacy-notice)
 

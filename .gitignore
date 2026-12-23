@@ -45,3 +45,11 @@
 !/access.test.mjs
 
 !/disaster.test.mjs
+
+!/bot-order.mjs
+!/cloud-order.mjs
+!/wechat-order.mjs
+!/bot-order.test.mjs
+
+!/package.json
+!/package-lock.json
