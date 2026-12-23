@@ -26,7 +26,7 @@ export function localDraftClient(url,key,ca){
   req.end(JSON.stringify(body))
  })
 }
-async function imagePayload(bytes){
+export async function imagePayload(bytes){
  if(bytes.length>4*1024*1024)throw Error('图片过大')
  if(bytes[0]===255&&bytes[1]===216)return {image:Buffer.from(bytes).toString('base64')}
  if(process.platform!=='darwin'||!Buffer.from(bytes).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('图片格式无法读取')

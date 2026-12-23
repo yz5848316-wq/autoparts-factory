@@ -193,3 +193,7 @@ node safety.mjs rescue ./练习副本.sqlite ./隔离核对.sqlite 确认停服�
 ### WorkBuddy 隔离测试（未发布）
 
 用户自定义技能 `yu-zhou-order` 已在本机 WorkBuddy 导入并启用，使用本地助理选择 DeepSeek V4.1 Flash。技能通过本机私密配置目录中的 `submit.command` 调用独立回环草稿接口，文字和 Excel 使用本地解析、图片使用本机 OCR。凭证由命令从私密配置读取，禁止出现在技能文件和对话中。隔离服务在独立端口以内存账套启动，有 15 分钟测试时限；不连接原站。微信转发卡片需获取实际合成附件后才可提交，不能凭卡片标题猜测订单。测试完成后需重新授权生产部署、确立消息唯一编号、渠道权限和业务数据保护。
+
+### 微信客服 API 隔离验证（未发布）
+
+实际接入需用户登录微信客服管理页，创建专用客服账号并授权接口，确认可信 IP、接收消息 URL 要求。当前浏览器无法访问管理界面，尚未实际配置。`wechat-kf.mjs` 需要独立私密目录 `KF_STATE_DIR`（700），`KF_CORP_ID`、`KF_SECRET`、`KF_ACCOUNT`、`KF_ALLOWED_USERS`（已核对的外部用户 ID）、网站 `BOT_KEY` 与 `BOT_SITE`；可选回调配置 `KF_TOKEN` 和 `KF_AES_KEY`，服务只监听 `127.0.0.1`，默认端口 18880。运行 `node wechat-kf.mjs` 前须验证权限与轮询频率，避免重复服务。`KF_SYNTHETIC_TEXT=1` 仅隔离合成样本测试；现有网站仅内存合成模式允许云端。真实回调公网地址及部署待授权，不开放原站。

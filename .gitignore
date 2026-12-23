@@ -53,3 +53,6 @@
 
 !/package.json
 !/package-lock.json
+
+!/wechat-kf.mjs
+!/wechat-kf.test.mjs
