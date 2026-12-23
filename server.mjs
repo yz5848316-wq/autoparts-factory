@@ -1,5 +1,5 @@
 import './learning.js'
-import {matchDraft,sourceLines} from './kf-match.mjs'
+import {matchDraft,sourceLines,trustedText} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
 import {suggest,enabled,transcribe,exactOrder} from './ai.mjs'
 import {schedule} from './archive.mjs'
@@ -178,7 +178,7 @@ const handler=async(req,res)=>{
    items=await extractSyntheticOrder(raw)
   }else if(cloudOrderEnabled&&!b.items){
    check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效')
-   try{items=parseText(raw)}catch{items=await extractCloudOrder(raw,{key:cloudKey})}
+   items=trustedText(data,raw,b.client)||await extractCloudOrder(raw,{key:cloudKey})
   }
   check(!stopped,warning)
   check(permitted(),'机器人账号已停用')
@@ -293,7 +293,8 @@ const handler=async(req,res)=>{
      }else{
       const input=JSON.parse(body).input
       check(typeof input==='string'&&input.trim()&&input.length<=1000,'请输入 1–1000 字的订单')
-      const exact=exactOrder(input,snapshot)
+      const trusted=trustedText(data,input,JSON.parse(body).client)
+      const exact=trusted?exactOrder(input,snapshot):null
       if(exact){result={...exact,catalogAI:true}}
       else{
        task.stage='正在云端提取清单'
@@ -313,7 +314,7 @@ const handler=async(req,res)=>{
      }
     }catch(e){
      if(controller.signal.aborted||!enabled)throw e
-     result=await runLocal(snapshot)
+     throw Error('DeepSeek 识别失败，请重试或人工核对')
     }
    }else{
     result=await runLocal(snapshot)

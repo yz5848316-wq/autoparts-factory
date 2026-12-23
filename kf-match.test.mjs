@@ -67,3 +67,17 @@ test('带箱与不带箱数量分别匹配，左右件保留方向',async()=>{
  assert.deepEqual(out.lines.map(l=>l.q),[70,80])
  assert.ok(out.lines.every(l=>!l.p||l.side||l.directionNote))
 })
+test('仅同客户五次人工确认且货号名称一致允许规则直通',async()=>{
+ const {trustedText}=await import('./kf-match.mjs')
+ const d=book(),name=d.p[3].name,raw='D23456 '+name+' 2件'
+ const line={word:name,q:2,unit:'件',side:'',p:d.p[3].id}
+ for(let i=1;i<=5;i++){
+  learning.record(d,{id:i,client:'client',raw,lines:[line]},'管理员')
+  if(i<5)assert.equal(trustedText(d,raw,'client'),null)
+ }
+ assert.equal(trustedText(d,raw,'client')[0].q,2)
+ assert.equal(trustedText(d,raw,'other'),null)
+ assert.equal(trustedText(d,'B23456 '+name+' 2件','client'),null)
+ assert.equal(trustedText(d,raw+' / 3件','client'),null)
+ assert.equal(trustedText(d,raw,''),null)
+})

@@ -130,3 +130,31 @@ export function sourceLines(order){
   return prefix&&rows[i].startsWith(prefix+line.word+' ')?{...line,sourceCode:prefix.trim()}:line
  })
 }
+
+// 仅客户历史达到人工预选阈值且货号、完整名称唯一一致时允许文字规则直通。
+export function trustedText(data,raw,client){
+ if(!client)return null
+ try{
+  const rows=parseTrustedRows(raw)
+  const known=learning.states(data),out=[]
+  for(const {code,name,q,unit,side} of rows){
+   const hits=data.p.filter(x=>learning.matchesCode(x.code,code)&&
+    x.name.normalize('NFKC').toUpperCase().replace(/\s/g,'')===name.normalize('NFKC').toUpperCase().replace(/\s/g,''))
+   if(hits.length!==1||hits[0].price==null)return null
+   const memory=learning.lookup(data,client,raw,{word:name,side,unit},known)
+   if(!memory?.auto||memory.p!==hits[0].id)return null
+   out.push({word:name,name,code,q,unit,side})
+  }
+  return out.length?out:null
+ }catch{return null}
+}
+function parseTrustedRows(raw){
+ if(typeof raw!=='string'||raw.length>3000)throw Error()
+ return raw.split(/[，,。；;\n]+/).filter(s=>s.trim()).map(s=>{
+  const m=s.trim().match(/^([A-Za-z0-9][A-Za-z0-9/_-]{2,99})\s+(.+?)\s+(\d{1,4})\s*([件个只块根片条盏套对]?)$/)
+  if(!m||+m[3]<1||/[\/／]|待核|取消|改量|改为|不要/.test(m[2]))throw Error()
+  const sides=[...m[2].matchAll(/[左右]/g)]
+  if(sides.length>1)throw Error()
+  return {code:m[1],name:m[2],q:+m[3],unit:m[4],side:sides[0]?.[0]||''}
+ })
+}

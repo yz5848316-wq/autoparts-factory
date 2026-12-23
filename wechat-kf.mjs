@@ -99,7 +99,7 @@ export async function processKfMessage(message,{account,allowed,notBefore,api,cr
    fail(typeof raw==='string'&&/^测试/.test(raw)&&raw.length<=3000,'隔离云端仅处理合成文字')
    payload={raw,synthetic:true}
   }else if(cloudText){
-   try{payload={raw,items:parseText(raw)}}catch{fail(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'请提供 1–3000 字订单');payload={raw,cloud:true}}
+   fail(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'请提供 1–3000 字订单');payload={raw,cloud:true}
   }else payload={raw,items:parseText(raw)}
  }else if(message.msgtype==='image'){
   const {bytes}=await api.download(message.image?.media_id,4*1024*1024)
