@@ -9,7 +9,8 @@ import {readFileSync} from 'node:fs'
 import {accounts} from './auth.mjs'
 import {execFile} from 'node:child_process'
 import {botAuthorized,draftLines,parseText} from './bot-order.mjs'
-import {extractSyntheticOrder,extractCloudOrder,transcribeCloudImage} from './cloud-order.mjs'
+import {extractSyntheticOrder} from './cloud-order.mjs'
+import {extractPrivateOrder} from './private-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
@@ -166,9 +167,14 @@ const handler=async(req,res)=>{
   if(b.image){
    if(synthetic||cloudOrderEnabled){
     check(typeof b.image==='string'&&b.image.length<=5600000&&b.image.startsWith('/9j/'),'图片无效')
-    const content=[{type:'text',text:'转写图片清单'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.image}}]
-    items=synthetic?await extractSyntheticOrder(content):await extractCloudOrder(content,{key:cloudKey})
-    raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
+    if(synthetic){
+     const content=[{type:'text',text:'转写图片清单'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b.image}}]
+     items=await extractSyntheticOrder(content)
+     raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
+    }else{
+     raw=(await transcribe(b.image)).text
+     items=await extractPrivateOrder(raw,{key:cloudKey})
+    }
    }else{
     raw=(await transcribe(b.image)).text
     items=parseText(raw)
@@ -178,7 +184,7 @@ const handler=async(req,res)=>{
    items=await extractSyntheticOrder(raw)
   }else if(cloudOrderEnabled&&!b.items){
    check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效')
-   items=trustedText(data,raw,b.client)||await extractCloudOrder(raw,{key:cloudKey})
+   items=trustedText(data,raw,b.client)||await extractPrivateOrder(raw,{key:cloudKey})
   }
   check(!stopped,warning)
   check(permitted(),'机器人账号已停用')
@@ -289,7 +295,7 @@ const handler=async(req,res)=>{
    if(cloudOrderEnabled){
     try{
      if(picture){
-      result=await transcribeCloudImage(body,{key:cloudKey,signal:controller.signal})
+      result=await transcribe(body,controller.signal)
      }else{
       const input=JSON.parse(body).input
       check(typeof input==='string'&&input.trim()&&input.length<=1000,'请输入 1–1000 字的订单')
@@ -298,7 +304,7 @@ const handler=async(req,res)=>{
       if(exact){result={...exact,catalogAI:true}}
       else{
        task.stage='正在云端提取清单'
-       const extracted=await extractCloudOrder(input,{key:cloudKey,signal:controller.signal})
+       const extracted=await extractPrivateOrder(input,{key:cloudKey,signal:controller.signal})
        task.stage='正在匹配商品目录'
        const stateSnapshot={p:snapshot,moves:data.moves}
        const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey})

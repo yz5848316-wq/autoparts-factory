@@ -57,3 +57,6 @@
 
 !/kf-match.mjs
 !/kf-match.test.mjs
+
+!/private-order.mjs
+!/private-order.test.mjs
