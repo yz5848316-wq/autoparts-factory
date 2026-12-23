@@ -40,6 +40,8 @@ test('DeepSeek 默认模型、替换模型及严格校验（模拟请求）',asy
  assert.equal((await extractSyntheticOrder('合成订单',{env,request}))[0].q,2)
  assert.equal(requestBody.model,'deepseek-flash')
  assert.equal(requestBody.thinking.type,'disabled')
+ assert.match(requestBody.messages[0].content,/每个 word 中完整保留该标题/)
+ assert.match(requestBody.messages[0].content,/未写单位输出空字符串/)
  await assert.rejects(extractSyntheticOrder('合成订单',{env:{},request}))
  await assert.rejects(extractSyntheticOrder('合成订单',{env,request:async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'{"items":[{"word":"合成","q":0}]}'}}]})})}))
 })

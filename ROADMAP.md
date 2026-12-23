@@ -25,11 +25,11 @@
 - 设计回环专用接口，独立凭证和最小权限，仅查询必要商品与创建草稿。由现有订单服务持久化，不允许机器人直接读写 SQLite；消息唯一标识持久去重，重试返回已生成结果。网站保留订单锁、人工改量、确认记账及打印。微信回复草稿编号和受保护的站内入口，手机需已有受控网络与认证。
 - 管理员可启停机器人、取消任务、查看失败与费用，微信授权身份和业务操作审计可追溯。凭证隔离于账套及 Git；附件限大小与格式，按需短期保存。服务不需为微信通道开放公网端口，故障后可手工开单。
 
-### 云端模型选型建议（未开通）
+### 云端模型选型（已完成合成实调）
 
 用户决定以 DeepSeek V4.1 Flash 为主力，官方 API 模型名 `deepseek-flash`，支持图片理解与 JSON。百炼模型以下列原方案作为备选。DeepSeek 官方北京分时计费，输入未命中每百万 token 1/2 元，输出 4/8 元（闲/忙）。[DeepSeek 定价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [视觉接口](https://api-docs.deepseek.com/zh-cn/guides/vision/)
 
-首选阿里云百炼按量 API。以 `qwen3.8-flash` 为低成本快速文字匹配候选，`qwen3.7-plus` 为复杂文字备选，以 `qwen3-vl-plus` 或 `qwen3.5-plus` 为图片转写候选，先用相同合成样本盲测，按准确率、漏行、修正行、耗时与实际用量选定。模型适配层保留替换能力。初期知识和逐件纠错留在本机，使用实时检索，无需微调或建立云端商品知识库。百炼隐私说明称调用数据不会用于训练，但会按法律要求存储；真实原始订单、客户/供应商身份、价格及账本禁止传外部模型，本轮不启用云端。[模型目录](https://help.aliyun.com/zh/model-studio/models) · [隐私说明](https://help.aliyun.com/zh/model-studio/privacy-notice)
+备选阿里云百炼按量 API。以 `qwen3.8-flash` 为低成本快速文字匹配候选，`qwen3.7-plus` 为复杂文字备选，以 `qwen3-vl-plus` 或 `qwen3.5-plus` 为图片转写候选，先用相同合成样本盲测，按准确率、漏行、修正行、耗时与实际用量选定。模型适配层保留替换能力。初期知识和逐件纠错留在本机，使用实时检索，无需微调或建立云端商品知识库。百炼隐私说明称调用数据不会用于训练，但会按法律要求存储；真实原始订单、客户/供应商身份、价格及账本禁止传外部模型。DeepSeek 已完成合成实调，真实业务云端仍未启用。[模型目录](https://help.aliyun.com/zh/model-studio/models) · [隐私说明](https://help.aliyun.com/zh/model-studio/privacy-notice)
 
 2026-12-23 查价，北京按量档：Flash 输入/输出每百万 token 0.8/2.7 元；Plus（3.7，输入不超过 256k）2/8 元；VL Plus（不超过 32k）1/10 元。按假设 5000 输入、1000 输出、每月调用 1000 次，分别约 6.7、18、15 元，仅示例；图片 token、思考、重试与实际选型另计。[Flash](https://help.aliyun.com/en/model-studio/qwen3-8-flash) · [Plus](https://help.aliyun.com/zh/model-studio/qwen3-7-plus) · [价格表](https://help.aliyun.com/zh/model-studio/model-pricing)
 
