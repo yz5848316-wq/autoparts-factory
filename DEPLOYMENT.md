@@ -189,3 +189,7 @@ node safety.mjs rescue ./练习副本.sqlite ./隔离核对.sqlite 确认停服�
 配对时设置 `BOT_STORAGE` 指向独立凭证目录，在 Mac 本机交互终端运行 `node wechat-order.mjs --pair`，扫码绑定后按终端一次性挑战发送私聊，SDK 登录凭证和身份保存在该目录。正常接收使用相同目录及专用凭证，`BOT_SITE` 指向本机网站地址，自签 HTTPS 证书通过 `BOT_CA_FILE` 指定现有可信证书，运行 `node wechat-order.mjs`。扫码及单员工配对、文字消息已实机验收。手机上应使用扫码账号的 ClawBot 会话，Mac 显示及普通聊天转发受客户端能力影响。`BOT_DIAGNOSTIC=1` 可记录消息种类及处理阶段。
 
 隔离内存服务可设置 `BOT_SYNTHETIC_CLOUD=1`、`BOT_MODEL_KEY`，可选 `BOT_MODEL_URL` 和 `BOT_MODEL`（默认 DeepSeek）。仅提交合成订单模型测试请求，磁盘账套禁用此云端适配器。本轮原服务未重启，暂不在原账套执行上述启动配置。
+
+### WorkBuddy 隔离测试（未发布）
+
+用户自定义技能 `yu-zhou-order` 已在本机 WorkBuddy 导入并启用，使用本地助理选择 DeepSeek V4.1 Flash。技能通过本机私密配置目录中的 `submit.command` 调用独立回环草稿接口，文字和 Excel 使用本地解析、图片使用本机 OCR。凭证由命令从私密配置读取，禁止出现在技能文件和对话中。隔离服务在独立端口以内存账套启动，有 15 分钟测试时限；不连接原站。微信转发卡片需获取实际合成附件后才可提交，不能凭卡片标题猜测订单。测试完成后需重新授权生产部署、确立消息唯一编号、渠道权限和业务数据保护。
