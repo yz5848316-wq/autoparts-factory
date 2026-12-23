@@ -12,7 +12,7 @@ export function localDraftClient(url,key,ca){
  const endpoint=new URL('/bot-order',base)
  return body=>new Promise((resolve,reject)=>{
   const transport=endpoint.protocol==='https:'?httpsRequest:httpRequest
-  const req=transport(endpoint,{method:'POST',ca,timeout:180000,headers:{'Content-Type':'application/json',Authorization:'Bearer '+key}},res=>{
+  const req=transport(endpoint,{method:'POST',ca,timeout:275000,headers:{'Content-Type':'application/json',Authorization:'Bearer '+key}},res=>{
    let text=''
    res.setEncoding('utf8')
    res.on('data',chunk=>{text+=chunk;if(text.length>32000)req.destroy(Error('返回结果过长'))})

@@ -193,12 +193,14 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
      message.send_time<state.notBefore||!['text','image','file'].includes(message.msgtype))return
   const id=hash(String(message.msgid))
   if(state.done?.includes(id))return
+  state.received=Math.max(state.received||0,message.send_time*1000)
   let draft
   try{draft=await processKfMessage(message,{account,allowed,notBefore:state.notBefore,api:silent,createDraft,cloudText})}
   catch{
    const attempts=(state.retry?.[id]||0)+1
    state.retry={...state.retry,[id]:attempts}
    if(attempts<3){failed.add(id);return}
+   state.failures=[...(state.failures||[]),{at:Date.now(),kind:message.msgtype,id}].slice(-50)
   }
   if(draft){
    state.replies??=[]
@@ -214,8 +216,8 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
    save(state)
    throw Error('稍后重试未完成的消息')
   }
-  state.done=[];state.retry={}
   save({...next,done:[],retry:{}})
+  state.done=[];state.retry={}
  }})
 }
 
@@ -229,9 +231,37 @@ export async function flushKfReplies({api,account,allowed,state,save,onFailure=(
   }catch{
    r.attempts++
    if(r.attempts<3)remaining.push(r)
-   else onFailure()
+   else {
+    state.failures=[...(state.failures||[]),{at:Date.now(),kind:'reply',id:r.id}].slice(-50)
+    onFailure()
+   }
   }
  }
  state.replies=remaining
  save(state)
+}
+
+import {publish,retryDelay} from './reliability.mjs'
+export async function receiveLoop({folder,loadAllowed,notice,heartbeat,signal,...args}){
+ const {state}=args
+ let errors=0
+ while(!signal?.aborted){
+  try{
+   const allowed=loadAllowed()
+   const options={...args,allowed,onFailure:()=>notice('订单已生成，微信回复发送失败')}
+   await flushKfReplies(options)
+   await pollDrafts(options)
+   await flushKfReplies(options)
+   state.ok=Date.now()
+   args.save(state)
+   heartbeat(state.ok)
+   errors=0
+  }catch{
+   if(++errors===3)notice('微信同步或订单处理连续失败，正在重试')
+  }
+  const failures=(state.failures||[]).map(({at,kind})=>({at,kind}))
+  publish(folder,'wechat-health',{errors,ok:state.ok,received:state.received,failures,
+   pending:Object.keys(state.retry||{}).length,replies:state.replies?.length||0})
+  if(!signal?.aborted)await delay(retryDelay(errors))
+ }
 }

@@ -60,3 +60,6 @@
 
 !/private-order.mjs
 !/private-order.test.mjs
+
+!/reliability.mjs
+!/reliability.test.mjs

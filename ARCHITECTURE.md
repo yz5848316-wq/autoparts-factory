@@ -1,5 +1,9 @@
 # V0.3 技术架构
 
+## 2026-12-23 · 开单服务稳定性（未发布）
+
+管理员状态及增量轮询返回 runtime。reliability.mjs 记录最近云端接口响应、连续失败和成功时间，临时网络错误、限流及服务端错误额外重试一次，连续三次失败在 Mac 提醒。微信 receiveLoop 失败按 3 至 60 秒退避，正常每 12 秒轮询。失败消息与回执各三次后保留最近 50 条失败记录，面板展示最近三条的类型与时间。状态文件只写运行指标，业务数据留在原服务中。
+
 ## 2026-12-23 · 微信与网页开单接入 DeepSeek（未发布）
 
 `cloud-order.mjs` 新增 `extractCloudOrder` 与 `transcribeCloudImage`，支持传入独立凭证与 `AbortSignal`。`server.mjs` 在 `CLOUD_ORDER=1` 且具备云端密钥时，`/ai` 先走 `exactOrder` 本地匹配，未命中再调用 DeepSeek 提取结构化行并交由 `matchDraft` 匹配目录；`/order-ocr` 走 DeepSeek 逐行转写图片；`/bot-order` 对图片及 `parseText` 未能处理的口语/改量文字调用 DeepSeek。`wechat-kf.mjs` 在 `KF_CLOUD_TEXT=1` 时将非标准文字透传给 `/bot-order`。若同时开启 `LOCAL_AI=1`，云端非人为中断异常可回退本机 Ollama。

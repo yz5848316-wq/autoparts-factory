@@ -1,3 +1,4 @@
+import {health,cloudRequest} from './reliability.mjs'
 import './learning.js'
 import {matchDraft,sourceLines,trustedText} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
@@ -173,7 +174,7 @@ const handler=async(req,res)=>{
      raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
     }else{
      raw=(await transcribe(b.image)).text
-     items=await extractPrivateOrder(raw,{key:cloudKey})
+     items=await extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey})
     }
    }else{
     raw=(await transcribe(b.image)).text
@@ -184,7 +185,7 @@ const handler=async(req,res)=>{
    items=await extractSyntheticOrder(raw)
   }else if(cloudOrderEnabled&&!b.items){
    check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效')
-   items=trustedText(data,raw,b.client)||await extractPrivateOrder(raw,{key:cloudKey})
+   items=trustedText(data,raw,b.client)||await extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey})
   }
   check(!stopped,warning)
   check(permitted(),'机器人账号已停用')
@@ -194,7 +195,7 @@ const handler=async(req,res)=>{
   const snapshot=data
   let lines=draftLines(snapshot,items)
   if(service){
-   const result=await matchDraft(snapshot,lines,{key:matchKey})
+   const result=await matchDraft(snapshot,lines,{key:matchKey,request:cloudRequest})
    const concurrent=existing()
    if(concurrent)return send(receipt(concurrent))
    check(!stopped,warning)
@@ -247,7 +248,7 @@ const handler=async(req,res)=>{
   const snapshot=data
   previewing=true
   try{
-   const result=await matchDraft(snapshot,sourceLines(o),{key:matchKey})
+   const result=await matchDraft(snapshot,sourceLines(o),{key:matchKey,request:cloudRequest})
    check(snapshot===data&&auth.read(req)?.id===session.id,'数据已更新，请刷新重试')
    return send(result)
   }finally{previewing=false}
@@ -304,10 +305,10 @@ const handler=async(req,res)=>{
       if(exact){result={...exact,catalogAI:true}}
       else{
        task.stage='正在云端提取清单'
-       const extracted=await extractPrivateOrder(input,{key:cloudKey,signal:controller.signal})
+       const extracted=await extractPrivateOrder(input,{request:cloudRequest,key:cloudKey,signal:controller.signal})
        task.stage='正在匹配商品目录'
        const stateSnapshot={p:snapshot,moves:data.moves}
-       const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey})
+       const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey,request:cloudRequest})
        result={
         items:matched.lines.map(l=>({
          word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,
@@ -380,14 +381,15 @@ const handler=async(req,res)=>{
  })
  data=d;seen.add(b.token)
  }}
+ const runtime=admin?health():undefined
  const notice=auth.notice(session),automatic=admin?book.auto?.status:undefined
- if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice,automatic})
+ if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice,runtime,automatic})
  const inv=inventory(data)
  const stockItems=Object.fromEntries(inv.items)
  const stockOrders=clerk?{}:Object.fromEntries(inv.orders)
  const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
  const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
- send({...visible,stockItems,stockOrders,salesTitle,notice,automatic,aiEnabled,cloudOrderEnabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ send({...visible,stockItems,stockOrders,salesTitle,notice,runtime,automatic,aiEnabled,cloudOrderEnabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
 network.listen(handler,(url,local)=>{

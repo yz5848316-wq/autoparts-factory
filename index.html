@@ -220,6 +220,10 @@ async function api(op='',fields={}){
  }
  if(n.error){if(!d)app.innerHTML='<section><h2>已连到 Mac</h2>'+esc(n.error)+'</section>';toast(n.error);return false}
  $('online').textContent='● 已连接'
+ if(n.runtime&&d){
+  d.runtime=n.runtime
+  if($('runtime'))$('runtime').innerHTML=runtimePanel(n.runtime,n.automatic,n.rev??d.rev)
+ }
  if(n.automatic){
   if(d)d.automatic=n.automatic
   if($('automatic'))$('automatic').textContent=backupText(n.automatic,n.rev??d?.rev)
@@ -306,10 +310,24 @@ function ledger(i,compare=false,diff=false){side=i;onlyDiff=diff;account='';go(c
 function bookList(a,compare){
  return a.map(x=>'<button class="item wide" style="text-align:left;border:none;border-top:1px solid #dde5ee" onclick="account=\''+x.id+'\';render()"><span class="avatar '+(x.side?'vendor':'')+'">'+esc(x.name[0])+'</span><div class="space">'+esc(x.name)+'<small>'+(x.side?'供应商':'客户')+'</small></div><div class="money"><b>'+num(x.a.balance)+'</b><small>'+(compare&&x.b.has?'对方 '+num(x.b.balance):x.side?'我方应付':'我方应收')+'</small></div><span class="tag '+(x.bad?'warn':'')+'">'+(x.bad?x.bad+' 待核':x.b.has?'一致':'未比对')+'</span> ›</button>').join('')||'<p class="sub">暂无符合条件的往来单位。</p>'
 }
+function runtimePanel({wx,ai,configured,started},backup,rev){
+ const when=t=>t?new Date(t).toLocaleString():'暂无记录'
+ const stale=!wx.ok||Date.now()-wx.ok>300000
+ const tile=(label,value,detail,warn=false)=>'<div style="flex:1 1 210px"><small>'+label+'</small><div style="font-weight:650;color:'+(warn?'#a12424':'#184878')+'">'+esc(value)+'</div><small>'+esc(detail)+'</small></div>'
+ const recent=(wx.failures||[]).slice(-3).reverse().map(f=>when(f.at)+' '+({text:'文字',image:'图片',file:'文件',reply:'回执'}[f.kind]||'任务'))
+ return '<h2>系统运行状态</h2><div class="row" style="flex-wrap:wrap;gap:18px">'+
+ tile('网站','运行中','启动于 '+when(started))+
+ tile('微信客服',!configured?'未配置':wx.errors?'正在重试':stale?'同步待检查':'同步正常','上次同步 '+when(wx.ok)+' · 收到消息 '+when(wx.received),stale||wx.errors)+
+ tile('DeepSeek',ai.problem|| (ai.success?'上次请求成功':'等待首次调用'),'上次成功 '+when(ai.success)+' · 连续失败 '+(ai.errors||0)+' 次',!!ai.problem)+
+ tile('自动备份',backup?(backup.rev===rev?'已备份':'有改动待备份'):'暂无状态',when(backup?.at))+
+ '</div><p role="status">订单重试中 '+Number(wx.pending||0)+' · 待发回执 '+Number(wx.replies||0)+'</p>'+
+ (recent.length?'<small style="color:#a12424">重试耗尽记录，请核对原消息 · '+esc(recent.join(' / '))+'</small>':'')
+}
 function overview(){
  const a=parties().map(book),bad=a.filter(x=>x.bad)
  app.innerHTML=pageHeading('经营总览','试用账套 · 截至所选年末，含期初和预付款',years()+btn('＋ 新建订单',"go('开单')",'blue'))+
  '<div class="tiles">'+['客户应收净额','供应商应付净额','对账待核'].map((t,i)=>btn('<div class="row"><span class="space">'+t+'</span>'+icon([10,11,4][i])+'</div><strong>'+(i===2?bad.length+' 家':num(a.filter(x=>x.side===i).reduce((n,x)=>n+x.a.balance,0)))+'</strong><small>'+['查看客户账本','查看供应商账本','仅统计已导入对方账单 ›'][i]+'</small>',i===2?'ledger(-1,true,true)':'ledger('+i+')','tile')).join('')+'</div>'+
+ (d.runtime?'<section id="runtime">'+runtimePanel(d.runtime,d.automatic,d.rev)+'</section>':'')+
  '<div class="dash"><div><section>'+head('常用操作')+'<div class="row">'+btn('导入资料',"go('资料')",'sel')+btn('记一笔','entry()')+btn('新增客户',"editItem('c')")+btn('新增供应商',"editItem('s')")+'</div><p class="sub">先导入商品和往来单位，再分别录入我方流水和对方账单。</p></section><section>'+head('待核对往来',btn('年度对账 ›','ledger(-1,true)','link'))+(bad.length?bad.slice(0,8).map(x=>btn(esc(x.name)+' · '+x.bad+' 项待核',"viewDiff('"+x.id+"')",'choose')).join(''):'<small>暂无待核差异。未导入对方账单的单位不参与核对。</small>')+'</section></div><section>'+head('销售与打印',btn('全部订单 ›',"go('订单')",'link'))+'<div id="stats" class="stats">'+stats()+'</div><div id="queue">'+list(4)+'</div></section></div>'
 }
 function viewDiff(id){account=id;onlyDiff=true;side=-1;go('对账',-1)}

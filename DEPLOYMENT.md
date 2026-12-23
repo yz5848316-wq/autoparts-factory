@@ -1,5 +1,9 @@
 # Mac 试用与联想迁移手册
 
+## 2026-12-23 · 开单服务稳定性（未发布）
+
+原站启动脚本设置 FACTORY_STATUS_DIR 为原私密运行目录，微信接收脚本调用 receiveLoop，分别写 ai-health.json 和 wechat-health.json。已有 launchd 在用户登录后守护进程。脚本回退时先按授权卸载对应服务，恢复 before-resilience 中原启动脚本并重新加载，保留最新消息游标。重启后核实双入口、账套绑定和同步时间。
+
 ## 2026-12-23 · 原站自动恢复（未发布）
 
 用户登录后由 macOS LaunchAgents 中 com.autoparts.factory.site、wechat、health 管理网站、微信接收和健康检查。私有脚本位于 ~/.config/autoparts-factory/kf-live。网站和接收异常退出后自动重启，健康检查每 120 秒运行，网站异常或微信超过 5 分钟未同步时发本机通知，重复告警间隔 30 分钟。需要原局域网地址可用。维护时先用 launchctl bootout 停止对应服务，避免 KeepAlive 自动拉起。
