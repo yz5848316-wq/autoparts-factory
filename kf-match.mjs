@@ -10,7 +10,7 @@ function describe(text){
  const model=s.match(/^((?:[A-Z]+\d+[A-Z]*)(?:\/[A-Z]+\d+[A-Z]*)*)/)?.[0]||''
  const body=s.slice(model.length).replace(/-L\/R$/,'')
  const side=body.includes('左')?'左':body.includes('右')?'右':''
- const part=body.replace(/[左右]/g,'').replace(/外后视镜|倒车镜/g,'后视镜').replace(/日间行车灯/g,'日行灯').replace(/保险杠/g,'杠').replace(/龙门架|水箱架/g,'水箱框架').replace(/叶子板/g,'翼子板').replace(/引擎盖/g,'机盖')
+ const part=body.replace(/[左右（）()·]/g,'').replace(/^-+|-+$/g,'').replace(/(?<=框架|灯|支架|倒车镜|后视镜|盖板|中网)-(?=带纸箱|不带纸箱)/g,'').replace(/外后视镜|倒车镜/g,'后视镜').replace(/日间行车灯/g,'日行灯').replace(/保险杠/g,'杠').replace(/龙门架|水箱架/g,'水箱框架').replace(/叶子板/g,'翼子板').replace(/引擎盖/g,'机盖')
  const term=parts.find(t=>part.includes(t))
  const tags=specs.filter(t=>part.includes(t)&&!(t==='带纸箱'&&part.includes('不带纸箱')))
  const safe=term?[term,...(term==='雾灯'&&!/^[前后]/.test(part)?['位置未定']:[]),...tags.filter(t=>t!==term),...['前','后'].filter(t=>part.startsWith(t))]:[]

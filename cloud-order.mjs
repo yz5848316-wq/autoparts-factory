@@ -23,7 +23,7 @@ async function callCloudModel(system,content,{env=process.env,key:overrideKey=''
 }
 
 export async function extractCloudOrder(content,options={}){
- const parsed=await callCloudModel(instruction,content,options)
+ const parsed=await callCloudModel(instruction+' 遇到明确的带纸箱/不带纸箱或左/右及对应80/70数量，按标签顺序拆为两项，保留各自规格和数量。顺序不明用待核。',content,options)
  if(!Array.isArray(parsed.items)||!parsed.items.length||parsed.items.length>1000)throw Error('模型未提供完整清单')
  return parsed.items.map(({word,q,side,unit})=>{
   if(typeof word!=='string'||!word.trim()||word.length>200||!Number.isInteger(q)||q<1||q>9999||

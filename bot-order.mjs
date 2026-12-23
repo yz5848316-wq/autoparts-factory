@@ -17,7 +17,17 @@ export function botAuthorized(req,key){
 export function parseText(raw){
  fail(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'请提供 1–3000 字订单')
  fail(!/待核|取消|不要|不用|改成|改为|改到|延后|左右各/.test(raw),'有改量、取消或不明确内容，请整理最终清单')
- return raw.split(/[，,、。；;\n]+/).filter(s=>s.trim()).map(s=>{
+ // 仅在两个规格标签和两个数量均明确时按顺序拆分。
+ const expanded=raw.normalize('NFKC').split(/[，,。；;\n]+/).map(row=>{
+  const m=row.trim().match(/^(.+?)\s*(带纸箱|不带纸箱|左|右)\s*\/\s*(带纸箱|不带纸箱|左|右)\s*(?:[：:=×*]\s*)?(\d{1,4})\s*\/\s*(\d{1,4})\s*([件个只块根片条盏套对]?)$/)
+  if(!m)return row
+  const [,base,a,b,x,y,unit]=m
+  const carton=[a,b].every(v=>v==='带纸箱'||v==='不带纸箱')
+  const sides=[a,b].every(v=>v==='左'||v==='右')
+  fail(a!==b&&(carton||sides)&&+x>0&&+y>0,'规格与数量对应关系需要核对')
+  return base.trim()+' '+a+' '+x+unit+'\n'+base.trim()+' '+b+' '+y+unit
+ }).join('\n')
+ return expanded.split(/[，,、。；;\n]+/).filter(s=>s.trim()).map(s=>{
   const m=s.trim().match(/^(.+?)(?:\s*[×*]\s*|\s+|(?=\d+[件个只块根片条盏套对]$))(\d{1,4})\s*([件个只块根片条盏套对]?)$/)
   fail(m&&m[1].trim()&&+m[2]>0,'存在缺少明确数量的行，请核对原单')
   return {word:m[1].trim(),q:+m[2],unit:m[3],side:''}

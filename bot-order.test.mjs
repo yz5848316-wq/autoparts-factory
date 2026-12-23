@@ -212,3 +212,11 @@ test('CLOUD_ORDER 开启后网页端 /ai 可独立启用并支持完整品名本
  assert.equal(matchRes.catalogAI,true)
  assert.equal(matchRes.items[0].q,2)
 })
+test('纸箱和左右规格按原顺序拆分数量',()=>{
+ assert.deepEqual(parseText('U5水箱框架 带纸箱/不带纸箱 80/70件').map(x=>[x.word,x.q]),[['U5水箱框架 带纸箱',80],['U5水箱框架 不带纸箱',70]])
+ assert.deepEqual(parseText('前杠支架 右/左 70/80').map(x=>[x.word,x.q]),[['前杠支架 右',70],['前杠支架 左',80]])
+ assert.deepEqual(parseText('倒车镜 左/右 80/70个').map(x=>x.q),[80,70])
+ assert.throws(()=>parseText('水箱框架 带纸箱/带纸箱 80/70'))
+ assert.throws(()=>parseText('前杠 左/右 80/0'))
+ assert.throws(()=>parseText('水箱框架 80/70'))
+})
