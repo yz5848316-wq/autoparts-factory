@@ -5,7 +5,7 @@ import {resolve,join,dirname} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {generate} from './vault.mjs'
 import {archive,readArchive,manualBackup} from './archive.mjs'
-import {blank} from './ledger.mjs'
+import {blank,inventory} from './ledger.mjs'
 
 function requireValid(ok){if(!ok)throw Error('账套校验失败')}
 function unused(path){
@@ -21,20 +21,7 @@ function decode(raw){
  for(const k of Object.keys(blank()))if(k!=='rev')requireValid(Array.isArray(d[k]))
  const parties=new Set([...d.c,...d.s].map(x=>x.id))
  for(const e of d.entries)requireValid(Number.isSafeInteger(e.amount)&&parties.has(e.party))
- if(d.moves!==undefined){
-  requireValid(Array.isArray(d.moves))
-  const products=new Set(d.p.map(x=>x.id)),entries=new Map(d.entries.map(e=>[e.id,e]))
-  const balances=new Map(),seen=new Set()
-  for(const m of d.moves){
-   const e=entries.get(m.entry),key=JSON.stringify([m.entry,m.p])
-   requireValid(products.has(m.p)&&Number.isSafeInteger(m.qty)&&m.qty!==0&&!seen.has(key)&&e&&!e.other&&e.ref===m.ref)
-   requireValid(m.qty>0?e.kind==='采购'&&e.qty===m.qty&&e.amount===m.qty*e.unit:e.kind==='出货')
-   const n=(balances.get(m.p)||0)+m.qty
-   requireValid(Number.isSafeInteger(n)&&n>=0)
-   balances.set(m.p,n)
-   seen.add(key)
-  }
- }
+ if(d.moves!==undefined)inventory(d)
  for(const order of d.o)requireValid(order.id&&Array.isArray(order.lines))
  return d
 }

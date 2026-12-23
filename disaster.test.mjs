@@ -165,12 +165,15 @@ test('误删后恢复历史点，模拟主机丢失，合并核对账号、订�
  await boss.api('confirm',{...order,id:draft.result,v:1})
  let state=await boss.api('print',{id:draft.result,v:2})
  state=await boss.api('receive',{rev:state.rev,product:d.p[0].id,party:d.s[0].id,qty:3,unit:100,ref:'SIM-1'})
- state=await boss.api('ship',{rev:state.rev,id:draft.result})
- assert.deepEqual(state.moves.map(m=>m.qty),[3,-2])
+ for(let i=0;i<2;i++)state=await boss.api('ship',{rev:state.rev,id:draft.result,rows:[{line:0,qty:1}]})
+ assert.deepEqual(state.moves.map(m=>m.qty),[3,-1,-1])
+ state=await boss.api('returnStock',{rev:state.rev,id:draft.result,rows:[{line:0,qty:1}],accepted:true,refund:300,note:'合格'})
+ state=await boss.api('adjust',{rev:state.rev,kind:'期初',qty:7,product:d.p[0].id,note:'实盘'})
+ assert.equal(state.stockItems[d.p[0].id].slots[0].qty,7)
  for(const [party,kind,amount] of [[d.c[0].id,'收款',-200],[d.s[0].id,'付款',-200]]){
   state=await boss.api('entry',{rev:state.rev,party,kind,amount,date:'2026-12-20'})
  }
- assert.deepEqual(balances(state),[400,100])
+ assert.deepEqual(balances(state),[100,100])
  const saved=await boss.api('backup')
  const point=saved.snapshots[0]
  const extra=await boss.api('catalog',{rev:saved.rev,type:'p',price:2,name:'演练备用件'})
@@ -187,7 +190,7 @@ test('误删后恢复历史点，模拟主机丢失，合并核对账号、订�
  const archive=new DatabaseSync(archiveFile(m),{readOnly:true})
  try{archive.prepare('VACUUM INTO ?').run(copy)}finally{archive.close()}
  const late=await boss.api('entry',{rev:checkpoint.rev,party:d.c[0].id,kind:'收款',date:'2026-12-20',amount:-50})
- assert.deepEqual(balances(late),[350,100])
+ assert.deepEqual(balances(late),[50,100])
  await service.stop()
  const lostAt=Date.now()
  renameSync(m.dir,join(root,'offline'))
@@ -204,7 +207,7 @@ test('误删后恢复历史点，模拟主机丢失，合并核对账号、订�
  const recovered=await verify.api()
  assert.equal(business(recovered),business(undo))
  assert.ok(recovered.snapshots.includes(point))
- assert.deepEqual(balances(recovered),[400,100])
+ assert.deepEqual(balances(recovered),[100,100])
  assert.equal(late.entries.length-recovered.entries.length,1)
  assert.equal(late.rev-recovered.rev,2)
  console.log('备份点至中断毫秒',lostAt-checkpoint.automatic.at,'从备份恢复并登录核对毫秒',Math.round(performance.now()-start),'未归档业务流水',late.entries.length-recovered.entries.length)

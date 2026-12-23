@@ -65,7 +65,7 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  assert.equal(d.o.length,1)
  assert.equal(d.o[0].role,'员工')
  assert.equal(d.s.length+d.audit.length+d.snapshots.length,0)
- for(const op of ['receive','ship','entry','batch','restore','catalog','review','backup'])assert.ok((await staff.api(op,{rev:d.rev})).error)
+ for(const op of ['adjust','returnStock','receive','ship','entry','batch','restore','catalog','review','backup'])assert.ok((await staff.api(op,{rev:d.rev})).error)
  const id=d.result
  assert.ok((await staff.api('confirm',{...form,id,v:1,lines:[{...lines[0],price:1}]})).error)
  assert.equal((await admin.api()).entries.length,0)
@@ -98,6 +98,23 @@ test('独立账号、设备撤销、角色隔离及开单员确认记账打印',
  assert.deepEqual(restored.entries,shipped.entries)
  assert.ok((await run('ship',{id})).error)
  assert.ok((await run('receive',{...receipt,token:crypto.randomUUID()})).error)
+ const product=ledger.p[0].id
+ const count=await run('adjust',{kind:'期初',product,qty:12,note:'已清点'})
+ assert.equal(count.stockItems[product].slots[0].qty,12)
+ assert.deepEqual(count.entries,ledger.entries.concat(shipped.entries.slice(1)))
+ const correction={kind:'纠错',qty:-2,note:'复核',product,rev:count.rev}
+ const racing=await Promise.all([admin.api('adjust',correction),family.api('adjust',correction)])
+ assert.equal(racing.filter(r=>!!r.error).length,1)
+ const back={id,rows:[{line:0,qty:1}],refund:300,note:'合格',accepted:true,token:crypto.randomUUID()}
+ assert.ok((await run('returnStock',{...back,refund:400})).error)
+ const ok=await run('returnStock',back)
+ assert.equal(ok.stockItems[product].slots[0].qty,11)
+ assert.equal(ok.entries.at(-1).amount,-300)
+ assert.deepEqual((await run('returnStock',back)).moves,ok.moves)
+ assert.ok((await run('returnStock',{...back,token:crypto.randomUUID(),refund:600,rows:[{line:0,qty:2}]})).error)
+ assert.deepEqual((await admin.api()).entries,ok.entries)
+ assert.equal((await staff.api()).stockItems[product].slots[0].qty,11)
+ assert.equal((await staff.api()).moves,undefined)
  await second.login('员工')
  await staff.auth('password',{password,next:crypto.randomUUID()})
  assert.ok((await second.api()).error)

@@ -1,5 +1,5 @@
 import './learning.js'
-import {post,batch,catalog,stock} from './ledger.mjs'
+import {post,batch,catalog,stock,inventory} from './ledger.mjs'
 import {suggest,enabled,transcribe} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
@@ -49,7 +49,7 @@ function apply(d,b){
  check(typeof user==='string'&&user.length>8&&role)
  if(op==='review')return learning.review(d,b)
  if(op==='catalog'){catalog(d,b);return}
- if(op==='receive'||op==='ship')return stock(d,b)
+ if(['receive','ship','adjust','returnStock'].includes(op))return stock(d,b)
  if(op==='entry'){post(d,b);return}
  if(op==='batch'){batch(d,b);return}
  if(op==='backup')return
@@ -58,6 +58,7 @@ function apply(d,b){
  const old=db.prepare('SELECT data FROM snapshots WHERE id=?').get(b.snapshot)
  check(old,'未找到快照')
  const v=JSON.parse(old.data)
+ inventory(v)
  Object.assign(d,{learning:[],moves:[]},v,{audit:d.audit,rev:d.rev});return
  }
  if(['new','save','confirm'].includes(op)){
@@ -88,9 +89,11 @@ function apply(d,b){
  for(const line of o.lines)check(Number.isInteger(line.q)&&line.q>0&&line.q<=9999,'数量范围 1–9999')
  if(op==='confirm'){
  check(d.c.some(c=>c.id===o.client),'请选择客户')
+ const {items}=inventory(d)
  for(const line of o.lines){
  const x=d.p.find(p=>p.id===line.p);check(x,'请先确定全部配件')
  check(x.price!==null,'请先补全商品售价')
+ if(items.get(x.id).slots.length===2)check(['左','右'].includes(line.side),'请为共用件选择左右方向')
  check(line.code==null||line.code===(x.code||''),'商品货号已变化，请重新选择')
  line.code=x.code||''
  line.origin=x.origin||''
@@ -213,7 +216,7 @@ const handler=async(req,res)=>{
  check(typeof b.token==='string'&&b.token.length>8,'操作编号无效')
  const temp=['lock','release','ask'].includes(b.op)
  if(['review','batch','backup','restore'].includes(b.op))check(local,'请在 Mac 的 127.0.0.1 页面操作')
- if(['review','batch','catalog','entry','receive','ship','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
+ if(['review','batch','catalog','entry','receive','ship','adjust','returnStock','restore'].includes(b.op))check(b.rev===data.rev,'数据已变动，请重新核对')
  const d=structuredClone(data);result=apply(d,b)
  if(['catalog','batch'].includes(b.op)&&d.learning?.length&&JSON.stringify(d.p)!==JSON.stringify(data.p))
  d.learning.push({action:'目录变更',role:b.role,at:Date.now()})
@@ -239,9 +242,12 @@ const handler=async(req,res)=>{
  }}
  const notice=auth.notice(session),automatic=admin?book.auto?.status:undefined
  if(req.method==='GET'&&req.headers['x-stamp']===String(stamp))return send({same:true,notice,automatic})
+ const inv=inventory(data)
+ const stockItems=Object.fromEntries(inv.items)
+ const stockOrders=clerk?{}:Object.fromEntries(inv.orders)
  const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
  const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
- send({...visible,salesTitle,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ send({...visible,stockItems,stockOrders,salesTitle,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
 network.listen(handler,(url,local)=>{
