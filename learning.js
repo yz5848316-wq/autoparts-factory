@@ -149,6 +149,8 @@ globalThis.learning=(()=>{
   return codeKeys(stored).includes(codeKey(input).replace(/\s*\/\s*/g,'/'))
  }
  function codeOrder(raw,products){
+  // 微信复制可能丢失换行。多个货号挤在同一段时交给整单识别。
+  if(raw.split(/[，,、。；;\n]+/).some(part=>(part.match(/\b[A-Z]{1,5}\d{5,}/gi)||[]).length>1))return null
   const index=new Map()
   for(const x of products){
    for(const key of codeKeys(x.code))index.set(key,index.has(key)?null:x)

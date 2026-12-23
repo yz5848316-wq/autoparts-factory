@@ -293,3 +293,9 @@ test('继承整单车型，重复行只算一次，异商品暂停学习',()=>{
  record(d,{client:'甲',id:2,raw:'21款测试T1，中网4个',lines:[{...l,p:'b'}]},'合成')
  assert(get('21款测试T1').blocked)
 })
+
+test('无换行的多货号清单不作为单个货号识别',()=>{
+ const products=[{id:'a',code:'A12345',name:'合成前杠',price:1},{id:'b',code:'B12345',name:'合成后杠',price:2}]
+ assert.equal(learning.codeOrder('A12345 合成前杠 2 个 B12345 合成后杠 3 个 × 3',products),null)
+ assert.equal(learning.codeOrder('A12345 × 2',products).items[0].q,2)
+})

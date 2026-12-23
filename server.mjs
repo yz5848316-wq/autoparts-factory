@@ -381,7 +381,7 @@ const handler=async(req,res)=>{
  const stockOrders=clerk?{}:Object.fromEntries(inv.orders)
  const visible=clerk?{p:data.p,c:data.c,o:data.o.filter(o=>o.owner===session.name),rev:data.rev,entries:[],audit:[],s:[],nick:[],mem:[]}:data
  const visibleLocks=clerk?Object.fromEntries(visible.o.map(o=>[o.id,locks[o.id]])):locks
- send({...visible,stockItems,stockOrders,salesTitle,notice,automatic,aiEnabled:enabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
+ send({...visible,stockItems,stockOrders,salesTitle,notice,automatic,aiEnabled,cloudOrderEnabled,locks:visibleLocks,result,stamp,local,snapshots:local?protect(snapshots):[]})
  }catch(e){send({error:e.message})}
 }
 network.listen(handler,(url,local)=>{

@@ -200,3 +200,18 @@ test('纸箱和左右规格按原顺序拆分数量',()=>{
  assert.throws(()=>parseText('前杠 左/右 80/0'))
  assert.throws(()=>parseText('水箱框架 80/70'))
 })
+
+test('网页状态返回云端识别开关',{timeout:30000},async t=>{
+ const port=41000+process.pid%5000,url='http://127.0.0.1:'+port
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',CLOUD_ORDER:'1',BOT_MODEL_KEY:'synthetic-key',KF_MATCH_KEY_FILE:''}})
+ t.after(()=>child.kill())
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ const auth=body=>fetch(url+'/auth',{method:'POST',headers:{'x-factory':'1'},body:JSON.stringify({name:'合成管理',...body})})
+ await auth({action:'init',next:password})
+ const cookie=(await auth({action:'login',password})).headers.get('set-cookie').split(';')[0]
+ const session=await (await fetch(url+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action:'status'})})).json()
+ const status=await (await fetch(url+'/api',{headers:{cookie,'x-key':session.id}})).json()
+ assert.equal(status.cloudOrderEnabled,true)
+ assert.equal(status.aiEnabled,true)
+})
