@@ -6,7 +6,7 @@ import {once} from 'node:events'
 import {parseText,parseWorkbook,draftLines} from './bot-order.mjs'
 import {modelSettings,extractSyntheticOrder,extractCloudOrder,transcribeCloudImage} from './cloud-order.mjs'
 import {processKfMessage} from './wechat-kf.mjs'
-import {handleMessage,localDraftClient} from './wechat-order.mjs'
+import {localDraftClient} from './wechat-order.mjs'
 import {blank} from './ledger.mjs'
 
 const XLSX=createRequire(import.meta.url)('./xlsx.full.min.js')
@@ -45,23 +45,6 @@ test('DeepSeek 默认模型、替换模型及严格校验（模拟请求）',asy
  assert.match(requestBody.messages[0].content,/未写单位输出空字符串/)
  await assert.rejects(extractSyntheticOrder('合成订单',{env:{},request}))
  await assert.rejects(extractSyntheticOrder('合成订单',{env,request:async()=>({ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'{"items":[{"word":"合成","q":0}]}'}}]})})}))
-})
-test('微信 SDK 兼容的文字、Excel 和 JPEG 接收，陌生用户忽略',async()=>{
- const sent=[],payloads=[]
- const bot={reply:async(_,text)=>sent.push(text),download:async msg=>msg.media}
- const opts={allowed:new Set(['staff']),createDraft:async b=>{payloads.push(b);return {orderId:1,count:1,unmatched:0}}}
- const message={userId:'staff',messageId:'1',text:'合成前杠 2件'}
- await handleMessage(bot,{...message,userId:'stranger'},opts)
- assert.equal(payloads.length,0)
- await handleMessage(bot,message,opts)
- await handleMessage(bot,{...message,messageId:'2',text:'合成.xlsx',files:[{fileName:'合成.xlsx'}],media:{data:workbook([['货号','数量'],['T12345',2]])}},opts)
- await handleMessage(bot,{...message,messageId:'3',text:'[image]',images:[{}],media:{data:Buffer.from([255,216,255,217])}},opts)
- await handleMessage(bot,{...message,messageId:'4',text:'合成.jpg',files:[{fileName:'合成.jpg'}],media:{data:Buffer.from([255,216,255,217])}},opts)
- assert.equal(payloads.length,4)
- assert.equal(payloads[1].items[0].code,'T12345')
- assert.ok(payloads[2].image.startsWith('/9j/'))
- assert.ok(payloads[3].image.startsWith('/9j/'))
- assert.equal(sent.length,4)
 })
 test('本机草稿接口、账号权限、并发防重且不记账',{timeout:30000},async t=>{
  const port=32000+process.pid%5000,url='http://127.0.0.1:'+port,key='a'.repeat(64)

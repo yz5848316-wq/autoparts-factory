@@ -1,7 +1,0 @@
-{
-  "name": "autoparts-factory-wechat",
-  "private": true,
-  "dependencies": {
-    "@wechatbot/wechatbot": "2.4.0"
-  }
-}
