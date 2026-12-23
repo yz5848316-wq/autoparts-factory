@@ -87,3 +87,18 @@ test('原站静默轮询跳过历史、隔离发送者，失败重试不阻塞�
  assert.deepEqual(events,[{orderId:1},undefined])
  assert.equal(state.cursor,'ok')
 })
+test('草稿成功后回复订单已生成，回执失败独立重试',async()=>{
+ const {pollDrafts,flushKfReplies}=await import('./wechat-kf.mjs')
+ const state={cursor:'',notBefore:99},saved=[],replies=[]
+ const save=s=>saved.push(structuredClone(s))
+ const api={sync:async()=>({msg_list:[msg('reply','text',{content:'测试前杠 2件'})],next_cursor:'next',has_more:0}),
+  reply:async(m,id,text)=>{replies.push(text);if(replies.length===1)throw Error('网络异常')}}
+ await pollDrafts({api,account,allowed:new Set([user]),state,save,createDraft:async()=>({orderId:7}),notify:()=>{}})
+ assert.equal(state.replies.length,1)
+ const args={api,account,allowed:new Set([user]),state,save}
+ await flushKfReplies(args)
+ assert.equal(state.replies.length,1)
+ await flushKfReplies(args)
+ assert.equal(state.replies.length,0)
+ assert.deepEqual(replies,['订单已生成，请在工厂网站核对确认。','订单已生成，请在工厂网站核对确认。'])
+})

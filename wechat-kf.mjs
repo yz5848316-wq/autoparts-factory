@@ -200,6 +200,13 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
    state.retry={...state.retry,[id]:attempts}
    if(attempts<3){failed.add(id);return}
   }
+  if(draft){
+   state.replies??=[]
+   if(!state.replies.some(r=>r.id===id)){
+    state.replies.push({id,account,user:message.external_userid,attempts:0})
+    save(state)
+   }
+  }
   state.done=[...(state.done||[]),id]
   notify(draft)
  },save:next=>{
@@ -210,4 +217,21 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
   state.done=[];state.retry={}
   save({...next,done:[],retry:{}})
  }})
+}
+
+// 回复独立重试，微信回执失败不影响已生成的草稿。
+export async function flushKfReplies({api,account,allowed,state,save,onFailure=()=>{}}){
+ const remaining=[]
+ for(const r of state.replies||[]){
+  if(r.account!==account||!allowed.has(r.user))continue
+  try{
+   await api.reply({open_kfid:account,external_userid:r.user},r.id.slice(0,32),'订单已生成，请在工厂网站核对确认。')
+  }catch{
+   r.attempts++
+   if(r.attempts<3)remaining.push(r)
+   else onFailure()
+  }
+ }
+ state.replies=remaining
+ save(state)
 }
