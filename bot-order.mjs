@@ -46,6 +46,29 @@ export function parseWorkbook(buffer){
  for(let i=start+1;i<rows.length;i++){
   const row=rows[i]
   if(!row.some(v=>String(v).trim()))continue
+  // 在读取公式前辨认独立总计行。只校验覆盖全部明细的简单求和，不执行公式。
+  const first=row.findIndex(v=>String(v).trim())
+  const total=compact(row[first]).replace(/:$/,'')
+  if(/^(?:总计|合计|总数量|数量合计)$/.test(total)&&result.length&&
+     [cols[0],cols[1]].every(c=>c<0||c===first||!compact(row[c]))){
+   const at=c=>ws[XLSX.utils.encode_cell({r:i+range.s.r,c:c+range.s.c})]
+   const count=at(cols[2]),col=XLSX.utils.encode_col(cols[2]+range.s.c)
+   const sum=result.reduce((n,item)=>n+item.q,0)
+   fail(!at(first)?.f&&!at(first)?.F&&count?.t!=='e'&&!count?.F,'合计行异常，请核对')
+   if(count?.f){
+    const formula=count.f.toUpperCase().replace(/\$/g,'')
+    const firstRow=start+range.s.r+2,lastRow=i+range.s.r
+    fail(formula==='SUM('+col+firstRow+':'+col+lastRow+')','合计公式范围需要核对')
+   }
+   if(count?.v!=null&&count.v!=='')fail(Number(count.v)===sum,'合计数量与明细不符')
+   const footer=rows.slice(i+1)
+   if(footer.every(r=>!r.some(v=>String(v).trim())))break
+   if(total==='总计'&&count?.f&&count.v===sum){
+    fail(footer.every(r=>[0,1,2,4,5].every(k=>cols[k]<0||!String(r[cols[k]]??'').trim())&&
+     r.every(v=>!/^\s*\d+(?:[.,]\d+)?\s*$/.test(String(v)))),'总计后仍有疑似商品行，请核对')
+    break
+   }
+  }
   const values=cols.map(c=>{
    if(c<0)return ''
    const cell=ws[XLSX.utils.encode_cell({r:i+range.s.r,c:c+range.s.c})]

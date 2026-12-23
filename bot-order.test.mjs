@@ -134,3 +134,18 @@ test('微信客服独立身份仅写草稿，不需要登录账号',{timeout:300
  assert.equal(data.entries.length,0)
  assert.equal(data.moves,undefined)
 })
+test('合同总计公式和尾部条款与商品明细分开，禁止跳过不明数量',()=>{
+ const make=(formula='SUM(C2:C4)',sum=5,extra=[],detail=false)=>{
+  const sheet=XLSX.utils.aoa_to_sheet([['车型','品名','数量','单位'],['甲型','前杠',2,'件'],['乙型','后杠',3,'件'],[],['总计','',sum],['合成合同条款'],extra])
+  sheet.C5.f=formula
+  if(detail)sheet.C2.f='1+1'
+  const wb=XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb,sheet,'合成')
+  return XLSX.write(wb,{type:'buffer',bookType:'xlsx'})
+ }
+ assert.deepEqual(parseWorkbook(make()).map(x=>x.q),[2,3])
+ assert.throws(()=>parseWorkbook(make('SUM(C3:C4)')))
+ assert.throws(()=>parseWorkbook(make(undefined,6)))
+ assert.throws(()=>parseWorkbook(make(undefined,5,['丙型','侧杠',1])))
+ assert.throws(()=>parseWorkbook(make(undefined,5,[],true)))
+})

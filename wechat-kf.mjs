@@ -75,7 +75,7 @@ export function createKfClient({corpId,secret},request=fetch){
    fail(typeof mediaId==='string'&&mediaId.length<=512,'媒体编号无效')
    const url=new URL('/cgi-bin/media/get',apiHost)
    url.searchParams.set('access_token',await access());url.searchParams.set('media_id',mediaId)
-   const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(30000)})
+   const response=await request(url,{redirect:'error',signal:AbortSignal.timeout(240000)})
    fail(response.ok&&!response.headers.get('content-type')?.includes('application/json'),'媒体下载失败')
    const chunks=[];let size=0
    for await(const chunk of response.body){size+=chunk.length;fail(size<=maxBytes,'媒体过大');chunks.push(Buffer.from(chunk))}
