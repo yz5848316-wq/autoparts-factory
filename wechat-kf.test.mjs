@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createCipheriv,createHash,randomBytes} from 'node:crypto'
 import {createRequire} from 'node:module'
-import {decryptKfCallback,kfEvent,createKfClient,processKfMessage,syncKf} from './wechat-kf.mjs'
+import {pollDrafts,decryptKfCallback,kfEvent,createKfClient,processKfMessage,syncKf} from './wechat-kf.mjs'
 const XLSX=createRequire(import.meta.url)('./xlsx.full.min.js')
 const account='synthetic-account',user='synthetic-user'
 const msg=(id,type,content)=>({origin:3,open_kfid:account,external_userid:user,send_time:100,msgid:id,msgtype:type,[type]:content})
@@ -73,4 +73,17 @@ test('分页仅在完整处理后保存游标，失败页可重试',async()=>{
  assert.equal(state.cursor,'start')
  await syncKf({api,account,state,save,processMessage:async()=>{}})
  assert.deepEqual(saved,['next','done'])
+})
+test('原站静默轮询跳过历史、隔离发送者，失败重试不阻塞后单',async()=>{
+ const state={cursor:'',notBefore:99},events=[]
+ const bad=msg('bad','text',{content:'缺数量'}),good=msg('good','text',{content:'测试前杠 2件'})
+ const api={sync:async()=>({msg_list:[bad,{...good,send_time:98},{...good,external_userid:'other'},good],next_cursor:'ok',has_more:0})}
+ let calls=0
+ const run=()=>pollDrafts({api,account,state,allowed:new Set([user]),save:()=>{},notify:d=>events.push(d),createDraft:async()=>({orderId:++calls})})
+ await assert.rejects(run)
+ await assert.rejects(run)
+ assert.equal(state.cursor,'')
+ await run()
+ assert.deepEqual(events,[{orderId:1},undefined])
+ assert.equal(state.cursor,'ok')
 })

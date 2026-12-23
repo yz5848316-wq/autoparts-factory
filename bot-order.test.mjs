@@ -103,3 +103,34 @@ test('本机草稿接口、账号权限、并发防重且不记账',{timeout:300
  assert.deepEqual(await auth('disable',{name:'合成员工',password}),{})
  await assert.rejects(post({...payload,id:'d'.repeat(64)}))
 })
+
+test('微信客服独立身份仅写草稿，不需要登录账号',{timeout:30000},async t=>{
+ const port=38000+process.pid%5000,url='http://127.0.0.1:'+port,key='e'.repeat(64)
+ const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',BOT_KEY:key,BOT_OWNER:'',KF_DRAFT_ONLY:'1',BOT_SYNTHETIC_CLOUD:'0'}})
+ t.after(()=>child.kill())
+ await once(child.stdout,'data')
+ const password=crypto.randomUUID()
+ let cookie='',session=''
+ async function auth(action,fields={}){
+  const r=await fetch(url+'/auth',{method:'POST',headers:{cookie,'x-factory':'1'},body:JSON.stringify({action,...fields})})
+  if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+  const result=await r.json()
+  if(result.id)session=result.id
+  return result
+ }
+ const api=async(op,fields={})=>(await fetch(url+'/api',{method:op?'POST':'GET',headers:{cookie,'x-key':session},body:op?JSON.stringify({user:crypto.randomUUID(),op,token:crypto.randomUUID(),...fields}):undefined})).json()
+ const post=localDraftClient(url,key)
+
+ await auth('init',{name:'合成管理',next:password})
+ await auth('login',{name:'合成管理',password})
+ await auth('status')
+ const payload={id:'f'.repeat(64),raw:'合成前杠 2件',items:parseText('合成前杠 2件')}
+ await assert.rejects(localDraftClient(url,'c'.repeat(64))(payload))
+ assert.deepEqual(await post(payload),await post(payload))
+ const data=await api()
+ assert.equal(data.o.length,1)
+ assert.equal(data.o[0].owner,'微信·客服')
+ assert.equal(data.o[0].status,0)
+ assert.equal(data.entries.length,0)
+ assert.equal(data.moves,undefined)
+})

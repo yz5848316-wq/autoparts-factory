@@ -12,6 +12,8 @@ import {extractSyntheticOrder} from './cloud-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
+const draftKey=process.env.KF_DRAFT_ONLY==='1'&&process.env.KF_KEY_FILE
+ ?readFileSync(process.env.KF_KEY_FILE,'utf8').trim():process.env.BOT_KEY
 const port=Number(process.env.PORT||8766),setup=process.argv.includes('--setup')
 let network
 try{network=access(process.env,setup,port)}
@@ -137,8 +139,11 @@ const handler=async(req,res)=>{
  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
  if(!network.accept(req)){res.statusCode=403;return send({error:'访问来源或设备未获授权'})}
  if(req.method==='POST'&&req.url==='/bot-order'){
-  const owner=process.env.BOT_OWNER
-  if(!botAuthorized(req,process.env.BOT_KEY)||!owner||!auth.activeClerk(owner)){
+  // 含间隔号，不能注册为登录账号。独立服务身份只允许创建草稿。
+  const service=process.env.KF_DRAFT_ONLY==='1'&&!process.env.BOT_OWNER
+  const owner=service?'微信·客服':process.env.BOT_OWNER
+  const permitted=()=>service||auth.activeClerk(owner)
+  if(!botAuthorized(req,draftKey)||!owner||!permitted()){
    res.statusCode=403;return send({error:'机器人未获授权'})
   }
   check(!stopped,warning)
@@ -166,7 +171,7 @@ const handler=async(req,res)=>{
    items=await extractSyntheticOrder(raw)
   }
   check(!stopped,warning)
-  check(auth.activeClerk(owner),'机器人账号已停用')
+  check(permitted(),'机器人账号已停用')
   const after=existing()
   if(after)return send(receipt(after))
   check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效或过长')

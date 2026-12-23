@@ -181,3 +181,31 @@ async function main(){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
  main().catch(()=>{console.error('微信客服启动失败，请核对配置');process.exitCode=1})
+
+// 原站无公网入口。失败行不阻塞同页后续订单，重试沿用相同消息编号。
+export async function pollDrafts({api,account,allowed,state,save,createDraft,notify}){
+ const silent={download:(...args)=>api.download(...args),reply:async()=>{}}
+ const failed=new Set()
+ await syncKf({api,account,state,processMessage:async message=>{
+  if(message.origin!==3||message.open_kfid!==account||!allowed.has(message.external_userid)||
+     message.send_time<state.notBefore||!['text','image','file'].includes(message.msgtype))return
+  const id=hash(String(message.msgid))
+  if(state.done?.includes(id))return
+  let draft
+  try{draft=await processKfMessage(message,{account,allowed,notBefore:state.notBefore,api:silent,createDraft})}
+  catch{
+   const attempts=(state.retry?.[id]||0)+1
+   state.retry={...state.retry,[id]:attempts}
+   if(attempts<3){failed.add(id);return}
+  }
+  state.done=[...(state.done||[]),id]
+  notify(draft)
+ },save:next=>{
+  if(failed.size){
+   save(state)
+   throw Error('稍后重试未完成的消息')
+  }
+  state.done=[];state.retry={}
+  save({...next,done:[],retry:{}})
+ }})
+}
