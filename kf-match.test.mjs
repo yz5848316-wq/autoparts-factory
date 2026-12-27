@@ -44,15 +44,15 @@ test('DeepSeek 仅接收词表和临时序号，无法改价改量或越界选�
   assert.equal(fallback.lines[0].suggestions[0],'private-b')
  }
 })
-test('已选商品不覆盖，旧单只提取本行前缀，缺单位历史仅同客户提示',async()=>{
+test('已选商品不覆盖，旧单只提取本行前缀，缺单位历史全厂共享提示',async()=>{
  const d=book(),line=row('U5PLUS日行灯'),o={id:1,raw:'D23456 U5PLUS日行灯 77 件',client:'a',lines:[line]}
  assert.equal(sourceLines(o)[0].sourceCode,'D23456')
  const manual={...line,p:'private-a'}
  assert.deepEqual((await matchDraft(d,[manual])).lines,[manual])
  learning.record(d,{...o,raw:line.word,lines:[{...line,p:'private-d',unit:''}]},'合成')
  assert.equal(learning.orderHistory(d,o)[0].p,'private-d')
- assert.equal(learning.orderHistory(d,{...o,client:'b'})[0],null)
- assert.equal(learning.orderHistory(d,{...o,client:''})[0],null)
+ assert.equal(learning.orderHistory(d,{...o,client:'b'})[0].p,'private-d')
+ assert.equal(learning.orderHistory(d,{...o,client:''})[0].p,'private-d')
  learning.record(d,{...o,id:2,raw:line.word,lines:[{...line,p:'private-a',unit:''}]},'合成')
  assert.equal(learning.orderHistory(d,o)[0],null)
 })
@@ -67,7 +67,7 @@ test('带箱与不带箱数量分别匹配，左右件保留方向',async()=>{
  assert.deepEqual(out.lines.map(l=>l.q),[70,80])
  assert.ok(out.lines.every(l=>!l.p||l.side||l.directionNote))
 })
-test('仅同客户五次人工确认且货号名称一致允许规则直通',async()=>{
+test('全厂五次人工确认且货号名称一致允许规则直通',async()=>{
  const {trustedText}=await import('./kf-match.mjs')
  const d=book(),name=d.p[3].name,raw='D23456 '+name+' 2件'
  const line={word:name,q:2,unit:'件',side:'',p:d.p[3].id}
@@ -76,10 +76,10 @@ test('仅同客户五次人工确认且货号名称一致允许规则直通',asy
   if(i<5)assert.equal(trustedText(d,raw,'client'),null)
  }
  assert.equal(trustedText(d,raw,'client')[0].q,2)
- assert.equal(trustedText(d,raw,'other'),null)
+ assert.equal(trustedText(d,raw,'other')[0].q,2)
  assert.equal(trustedText(d,'B23456 '+name+' 2件','client'),null)
  assert.equal(trustedText(d,raw+' / 3件','client'),null)
- assert.equal(trustedText(d,raw,''),null)
+ assert.equal(trustedText(d,raw,'')[0].q,2)
 })
 
 test('文字货号优先，单独货号和品名冲突只推荐，一致时预选',async()=>{
@@ -92,4 +92,30 @@ test('文字货号优先，单独货号和品名冲突只推荐，一致时预�
  }
  assert.equal(lines[1].p,'private-d')
  assert.equal(lines[3].p,'private-a')
+})
+
+test('共享规则按独立订单累计，云端只见相关候选序号和次数，冲突后暂停',async()=>{
+ const d=book(),line=row('U5PLUS水箱框架')
+ const learn=(id,p)=>learning.record(d,{id,raw:line.word,client:'合成客户'+id,lines:[{...line,p}]},'管理员')
+ for(let id=1;id<=3;id++)learn(id,'private-c')
+ const result=await matchDraft(d,[line],{key:'synthetic',request:async(url,opt)=>{
+  const messages=JSON.parse(opt.body).messages
+  assert.match(messages[0].content,/汽配订单识别/)
+  assert(!/private-|合成客户|日行灯|C23456|price/.test(messages[1].content))
+  const [task]=JSON.parse(messages[1].content)
+  assert.deepEqual(task.memory,{choice:1,confirmed:3})
+  assert.deepEqual(task.choices[0],['水箱框架','不带纸箱'])
+  return Response.json({choices:[{finish_reason:'stop',message:{content:'{"items":[{"row":1,"pick":2}]}'}}]})
+ }})
+ assert.equal(result.cloud,'已复核')
+ assert.equal(result.lines[0].suggestions[0],'private-c')
+ assert(!result.lines[0].p)
+ learn(4,'private-c')
+ learn(5,'private-c')
+ assert.equal((await matchDraft(d,[line])).lines[0].p,'private-c')
+ learn(6,'private-b')
+ const conflict=(await matchDraft(d,[line])).lines[0]
+ assert(conflict.conflict&&!conflict.p)
+ learning.review(d,{index:5,action:'纠错',product:'private-c'})
+ assert.equal(learning.lookup(d,'',line.word,line).n,0)
 })

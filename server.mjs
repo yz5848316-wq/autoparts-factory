@@ -31,7 +31,7 @@ async function readOrder(raw,client,signal){
  let parsed
  try{parsed=parseText(detail)}catch{}
  if(parsed?.length&&parsed.every(item=>item.word.length<=200)){
-  const local=await matchDraft(data,draftLines(data,parsed))
+  const local=await matchDraft(data,draftLines(data,parsed),{raw,fresh:true})
   if(local.lines.every(line=>line.p||line.sourceCode&&line.word===line.sourceCode))return parsed
  }
  return extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey,signal})
@@ -216,7 +216,7 @@ const handler=async(req,res)=>{
   const snapshot=data
   let lines=draftLines(snapshot,items)
   if(service){
-   const result=await matchDraft(snapshot,lines,{key:matchKey,request:cloudRequest})
+   const result=await matchDraft(snapshot,lines,{raw,fresh:true,key:matchKey,request:cloudRequest})
    const concurrent=existing()
    if(concurrent)return send(receipt(concurrent))
    check(!stopped,warning)
@@ -269,7 +269,7 @@ const handler=async(req,res)=>{
   const snapshot=data
   previewing=true
   try{
-   const result=await matchDraft(snapshot,sourceLines(o),{key:matchKey,request:cloudRequest})
+   const result=await matchDraft(snapshot,sourceLines(o),{raw:o.raw,key:matchKey,request:cloudRequest})
    check(snapshot===data&&auth.read(req)?.id===session.id,'数据已更新，请刷新重试')
    return send(result)
   }finally{previewing=false}
@@ -329,7 +329,7 @@ const handler=async(req,res)=>{
       const extracted=await readOrder(input,client,controller.signal)
       task.stage='正在匹配商品目录'
       const stateSnapshot={...data,p:snapshot}
-      const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey,request:cloudRequest})
+      const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{raw:input,fresh:true,key:matchKey,request:cloudRequest})
       result={
        items:matched.lines.map(l=>({
         word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,

@@ -1,3 +1,4 @@
+import {orderInstruction} from './cloud-order.mjs'
 import './learning.js'
 import {inventory} from './ledger.mjs'
 
@@ -43,7 +44,7 @@ async function rank(tasks,key,request){
   method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
   body:JSON.stringify({model:'deepseek-flash',thinking:{type:'disabled'},response_format:{type:'json_object'},max_tokens:1500,
-   messages:[{role:'system',content:'汽配候选排序。按部件和规格判断，灯与支架、盖板与灯、前后不可混淆。只返回 JSON {"items":[{"row":1,"pick":1}]}。pick 为该行 choices 从1开始的序号，缺少配置、多个规格难区分或无合适项填0。'},
+   messages:[{role:'system',content:orderInstruction('汽配候选排序。按部件和规格判断，灯与支架、盖板与灯、前后不可混淆。只返回 JSON {"items":[{"row":1,"pick":1}]}。pick 为该行 choices 从1开始的序号，缺少配置、多个规格难区分或无合适项填0。')},
    {role:'user',content:JSON.stringify(tasks)}]})})
  if(!response.ok)throw Error()
  const choice=(await response.json()).choices[0]
@@ -57,13 +58,26 @@ async function rank(tasks,key,request){
  }
  return picks
 }
-export async function matchDraft(data,lines,{key,request=fetch}={}){
+export async function matchDraft(data,lines,{key,request=fetch,raw='',fresh=false}={}){
+ const rules=learning.states(data)
+ const memories=new Map()
  const products=data.p.map(x=>({x,b:describe(x.name)}))
  const stock=inventory(data).items
  const tasks=[],pending=[]
  const result=lines.map(original=>{
   const l={...original}
+  if(l.p&&!fresh)return l
+  const memory=learning.lookup(data,'',raw||l.word,l,rules)
+  if(memory?.blocked||memory&&l.p&&l.p!==memory.p){
+   const suggestions=[l.p,...data.p.filter(x=>l.sourceCode&&learning.matchesCode(x.code,l.sourceCode)).map(x=>x.id)]
+   for(const field of ['p','price','name','cat','code'])delete l[field]
+   l.suggestions=[...new Set(suggestions.filter(Boolean))].slice(0,5)
+   l.conflict=true
+   l.recommendation='共享规则存在冲突或已失效，请人工核对'
+   return l
+  }
   if(l.p)return l
+  if(memory?.n)memories.set(l,memory)
   delete l.suggestions
   delete l.recommendation
   const a=describe(l.word)
@@ -72,6 +86,20 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
   const coded=l.sourceCode?products.filter(o=>learning.matchesCode(o.x.code,l.sourceCode)):[]
   const options=ambiguous?[]:candidates(a,products,side)
   if(ambiguous&&!coded.length)return l
+  if(memory?.n&&!ambiguous&&!l.sourceCode){
+   const learned=products.find(o=>o.x.id===memory.p)
+   const pair=stock.get(memory.p).slots.length===2
+   const compatible=learning.evidence(l.word,learned.x).bonus>=0&&
+    (pair?!!side:!side||learned.x.name.endsWith(side==='左'?'-L':'-R'))
+   const different=options.some(o=>o.exact&&o.x.id!==memory.p)
+   if(memory.auto&&compatible&&!different){
+    const x=learned.x
+    return {...l,p:x.id,name:x.name,price:x.price,cat:x.cat,code:x.code||'',side:pair?side:'',recommendation:'全厂共享规则预选'}
+   }
+   if(compatible&&!options.some(o=>o.x.id===memory.p))options.push({...learned,exact:false,fit:0})
+   if(memory.prior&&compatible)options.unshift(...options.splice(options.findIndex(o=>o.x.id===memory.p),1))
+   if(different)l.conflict=true
+  }
   const same=coded.length===1&&options.find(o=>o.x.id===coded[0].x.id)
   if(coded.length&&(!same||!same.exact)){
    l.suggestions=[...new Set([...coded.filter(o=>o.x.price!=null).map(o=>o.x.id),...options.map(o=>o.x.id)])].slice(0,5)
@@ -88,7 +116,7 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
   if(same)options.unshift(...options.splice(options.indexOf(same),1))
   const top=options[0]
   const pair=stock.get(top.x.id).slots.length===2
-  const certain=top.exact&&(top.fit===2||same&&top.b.model==='U5/EU5PLUS')&&
+  const certain=!l.conflict&&top.exact&&(top.fit===2||same&&top.b.model==='U5/EU5PLUS')&&
    (same||!l.sourceCode&&options.filter(o=>o.exact).length===1)&&
    (pair?!!side:!top.b.side&&(!side||same&&!l.side))
   if(certain){
@@ -107,6 +135,13 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
   }
   return l
  })
+ // 模型只看到当前候选的临时序号和去重确认数。
+ pending.forEach((line,i)=>{
+  const memory=memories.get(line)
+  if(!memory)return
+  const choice=line.suggestions.indexOf(memory.p)+1
+  if(choice)tasks[i].memory={choice,confirmed:memory.n}
+ })
  let cloud='未调用'
  if(tasks.length&&key){
   try{
@@ -114,7 +149,7 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
    cloud='已复核'
    pending.forEach((l,i)=>{
     const pick=picks.get(i+1)
-    if(pick&&!l.conflict){
+    if(pick&&!l.conflict&&!memories.get(l)?.prior){
      l.suggestions.unshift(...l.suggestions.splice(pick-1,1))
      l.recommendation='DeepSeek 建议 · '+l.recommendation
     }
@@ -134,9 +169,8 @@ export function sourceLines(order){
  })
 }
 
-// 仅客户历史达到人工预选阈值且货号、完整名称唯一一致时允许文字规则直通。
+// 全厂共享确认次数，保留完整货号和品名校验。
 export function trustedText(data,raw,client){
- if(!client)return null
  try{
   const rows=parseTrustedRows(raw)
   const known=learning.states(data),out=[]

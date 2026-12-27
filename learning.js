@@ -49,7 +49,7 @@ globalThis.learning=(()=>{
     continue
    }
    const part=partIdentity(e.k)
-   const id=JSON.stringify([e.c,part]),old=map.get(id)
+   const id=part,old=map.get(id)
    if(e.action==='确认'){
     const pair=JSON.stringify([id,e.order,e.p])
     if(e.order!=null&&seen.has(pair))continue
@@ -57,16 +57,16 @@ globalThis.learning=(()=>{
     const same=old?.p===e.p
     const blocked=old&&old.status!=='撤销'&&(!same||['冲突','失效'].includes(old.status))
     const n=same?old.n+1:1
-    map.set(id,{...e,part,i,n,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选',global:!!(same&&!blocked&&old.global),globalKey:old?.globalKey})
-    if(blocked||[...map.values()].some(s=>s.global&&s.part===part&&s.p!==e.p))for(const s of map.values())if(s.part===part)s.global=false
-   }else if(old){
+    map.set(id,{...e,part,i,n,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选'})
+   }else if(old&&e.action!=='全局审核'){
     old.i=i
-    if(e.action==='全局审核'){
-     if(old.p===e.p&&old.status==='可预选')Object.assign(old,{global:true,globalKey:e.perPart?'':e.k})
-    }else if(e.action==='纠错')Object.assign(old,{p:e.p,global:false,n:0,status:'待积累'})
-    else if(!e.perPart&&old.k!==e.k)Object.assign(old,{global:false,n:0,status:'冲突'})
-    else Object.assign(old,{global:false,n:0,status:e.action==='撤销'?'撤销':'待积累'})
-    if(e.action==='纠错')for(const rule of map.values())if(rule.part===part&&rule.p!==e.p)rule.global=false
+    // 旧审核仅对原客户有效，不能解除其他客户造成的冲突。
+    if(!e.shared&&(old.c!==e.c||old.status==='冲突'||!e.perPart&&old.k!==e.k)){
+     Object.assign(old,{n:0,status:'冲突'})
+    }else{
+     if(e.action==='纠错')old.p=e.p
+     Object.assign(old,{n:0,status:e.action==='撤销'?'撤销':'待积累'})
+    }
    }
   }
   return [...map.values()]
@@ -77,15 +77,13 @@ globalThis.learning=(()=>{
   if(b.action==='全局审核'&&(s.n<5||s.status!=='可预选'||states(d).some(x=>x.part===s.part&&x.status!=='撤销'&&(x.p!==s.p||x.status==='冲突'))))throw Error('需连续五次且跨客户无冲突')
   const p=b.action==='纠错'?b.product:s.p
   if(b.action==='纠错'&&(p===s.p||!d.p.some(x=>x.id===p&&x.price!=null)))throw Error('请选择另一件有售价的商品')
-  d.learning.push({action:b.action,c:s.c,k:s.k,p,role:b.role,at:Date.now(),perPart:true})
+  d.learning.push({action:b.action,c:s.c,k:s.k,p,role:b.role,at:Date.now(),perPart:true,shared:true})
  }
  function lookup(d,c,raw,l,known){
-  if(!c)return
   const k=key(raw,l)
   if(!k)return
   const part=partIdentity(k)
-  const a=(known||states(d)).filter(s=>s.part===part)
-  const s=a.find(s=>s.c===c)||a.find(s=>s.global&&(!s.globalKey||s.globalKey===k))
+  const s=(known||states(d)).find(s=>s.part===part)
   if(!s||s.status==='撤销')return
   const x=d.p.find(x=>x.id===s.p)
   const blocked=!x||x.price==null||['冲突','失效'].includes(s.status)
@@ -106,9 +104,10 @@ globalThis.learning=(()=>{
  }
  function history(d,c){
   const map=new Map()
-  if(!c)return map
+  const seen=new Set()
   for(const o of d.o){
-   if(o.client!==c||![1,2].includes(o.status))continue
+   if(![1,2].includes(o.status)||seen.has(o.id))continue
+   seen.add(o.id)
    for(const id of new Set(o.lines.map(l=>l.p))){
     const h=map.get(id)||{count:0,last:0}
     h.count++
@@ -133,7 +132,7 @@ globalThis.learning=(()=>{
   const part=a.match(parts)?.[0]
   const similar=!!part&&b.includes(part)
   const match=b.includes(a)||similar
-  const label=h?'此客户买过 '+h.count+' 单'+(h.order?' · 最近单号 '+h.order:''):''
+  const label=h?'全厂已确认 '+h.count+' 单'+(h.order?' · 最近单号 '+h.order:''):''
   return {bonus:(similar?40:0)+(b===a?80:0)+(match&&model.length?20:0)+(match&&h?Math.min(8,h.count*2):0),label}
  }
  // 先查完整货号，再分离数量，避免把货号尾数当作件数。
@@ -187,14 +186,14 @@ globalThis.learning=(()=>{
  return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey,codeKeys,matchesCode}
 })()
 
-// 同一客户的旧记录可能缺单位。仅作候选提示，不合并学习次数、不跨客户推断。
+// 旧记录缺单位时仅提示，不合并学习次数。
 learning.orderHistory=function(d,order){
  const norm=s=>s.normalize('NFKC').toUpperCase().replace(/\s/g,'')
  const states=learning.states(d)
  return order.lines.map(l=>{
   const word=norm(l.word)
   const matches=states.filter(s=>{
-   if(!order.client||s.c!==order.client||s.n<1||!['候选','优先推荐','可预选'].includes(s.status))return false
+   if(s.n<1||!['候选','优先推荐','可预选'].includes(s.status))return false
    const [context,text,side,unit]=JSON.parse(s.part)
    if(context||!text||unit&&unit!==l.unit||side&&side!==(l.side||word.match(/[左右]/)?.[0]))return false
    return word===text

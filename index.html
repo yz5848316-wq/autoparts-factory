@@ -1724,14 +1724,14 @@ function confirmOrder(){
 async function submitOrder(){const o=ord();if(await api('confirm',{verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
 async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
 async function review(index,action){
- const note=action==='全局审核'?'审核后其他客户也可使用。':action==='撤销'?'停止使用这条关系，不影响历史订单。':'保留最新商品，从零重新累计。'
+ const note=action==='撤销'?'停止使用这条关系，不影响历史订单。':'保留最新商品，从零重新累计。'
  if(confirm(action+'这条学习关系？'+note)&&await api('review',{index,action}))render()
 }
 function correctPart(index){
  const s=learning.states(d).find(x=>x.i===index)
  if(!s)return toast('请刷新学习中心')
  const rev=d.rev
- modal('<h2>纠正配件</h2><p>'+esc(client(s.c)+' · '+JSON.parse(s.k)[1]+' → '+prod(s.p)?.name)+'</p><input id="fixQuery" class="wide" placeholder="搜索商品名称或货号"><select id="fixChoice" class="wide"></select><p>纠错会追加一条学习记录，从零重新累计，不改历史订单。</p><button id="fixSave" class="blue wide">确认纠错</button>')
+ modal('<h2>纠正配件</h2><p>'+esc(JSON.parse(s.k)[1]+' → '+prod(s.p)?.name)+'</p><input id="fixQuery" class="wide" placeholder="搜索商品名称或货号"><select id="fixChoice" class="wide"></select><p>纠错会追加一条学习记录，从零重新累计，不改历史订单。</p><button id="fixSave" class="blue wide">确认纠错</button>')
  const query=$('fixQuery'),select=$('fixChoice')
  query.oninput=()=>{
   select.replaceChildren(new Option('请选择正确商品',''))
@@ -1762,21 +1762,21 @@ function center(){
   const info=e.k?describe(e):null
   return '<div class="line"><small>'+esc([new Date(e.at).toLocaleString(),e.role,e.action].join(' · '))+'</small>'+(info?esc(client(e.c)+' · '+info.phrase+' → '+info.name)+source(e,info.raw):'')+'</div>'
  }).join('')
- app.innerHTML='<h1>学习中心</h1><section><div class="row"><input id="learnSearch" type="search" class="space" style="min-width:0" placeholder="搜客户、车型、叫法或货号"><select id="learnFilter"><option value="">全部状态</option>'+['候选','优先推荐','可预选','冲突','失效','待积累','撤销'].map(v=>'<option>'+v+'</option>').join('')+'</select></div><p><small>按客户和配件累计，连续确认 3 次优先推荐，5 次可预选。'+(d.local?'':'复核和纠错请用本机页面。')+'</small></p><div id="learnList"></div></section><section><details id="learnHistory"><summary>学习记录 · '+events.length+' 条</summary><div></div></details></section><section><details><summary>旧记忆与昵称（仅参考）</summary><input id="find" placeholder="搜索旧记录" oninput="rows()"><div id="items"></div></details></section>'
+ app.innerHTML='<h1>学习中心</h1><section><div class="row"><input id="learnSearch" type="search" class="space" style="min-width:0" placeholder="搜商品、车型、叫法或货号"><select id="learnFilter"><option value="">全部状态</option>'+['候选','优先推荐','可预选','冲突','失效','待积累','撤销'].map(v=>'<option>'+v+'</option>').join('')+'</select></div><p><small>全厂按商品共享叫法，连续确认 3 次优先推荐，5 次可预选。'+(d.local?'':'复核和纠错请用本机页面。')+'</small></p><div id="learnList"></div></section><section><details id="learnHistory"><summary>学习记录 · '+events.length+' 条</summary><div></div></details></section><section><details><summary>旧记忆与昵称（仅参考）</summary><input id="find" placeholder="搜索旧记录" oninput="rows()"><div id="items"></div></details></section>'
  const draw=()=>{
   const groups=new Map(),term=partKey($('learnSearch').value),status=$('learnFilter').value
   let count=0
   for(const s of states){
    const {raw,phrase,name,code,model}=describe(s)
-   if(status&&status!==s.status||!partKey([client(s.c),phrase,name,code,model,...learning.codeKeys(code)].join(' ')).includes(term))continue
-   if(!groups.has(s.c))groups.set(s.c,new Map())
-   const models=groups.get(s.c)
+   if(status&&status!==s.status||!partKey([phrase,name,code,model,...learning.codeKeys(code)].join(' ')).includes(term))continue
+   if(!groups.has(s.p))groups.set(s.p,new Map())
+   const models=groups.get(s.p)
    if(!models.has(model))models.set(model,[])
-   const actions=d.local&&s.status!=='撤销'?['复核','纠错','撤销',...(s.status==='可预选'&&!s.global?['全局审核']:[])].map(a=>btn(a,a==='纠错'?'correctPart('+s.i+')':'review('+s.i+',&quot;'+a+'&quot;)')).join(''):''
-   models.get(model).push('<div class="learnItem"><div><b>'+esc(phrase)+'</b>'+source(s,raw)+'</div><div>→ '+esc(name)+'<small>'+esc(code)+'</small></div><div>'+esc(s.status)+(s.global?' · 全局':'')+'<small>连续 '+s.n+' 次</small></div><div class="row">'+actions+'</div></div>')
+   const actions=d.local&&s.status!=='撤销'?['复核','纠错','撤销'].map(a=>btn(a,a==='纠错'?'correctPart('+s.i+')':'review('+s.i+',&quot;'+a+'&quot;)')).join(''):''
+   models.get(model).push('<div class="learnItem"><div><b>'+esc(phrase)+'</b>'+source(s,raw)+'</div><div>→ '+esc(name)+'<small>'+esc(code)+'</small></div><div>'+esc(s.status)+'<small>连续 '+s.n+' 次</small></div><div class="row">'+actions+'</div></div>')
    count++
   }
-  $('learnList').innerHTML='<small>'+groups.size+' 位客户 · '+count+' 条配件关系</small>'+[...groups].map(([c,models])=>'<details open class="learnCustomer"><summary>'+esc(client(c))+'</summary>'+[...models].map(([m,items])=>'<details open><summary>'+esc(m)+' · '+items.length+' 项</summary>'+items.join('')+'</details>').join('')+'</details>').join('')
+  $('learnList').innerHTML='<small>'+groups.size+' 种商品 · '+count+' 条共享规则</small>'+[...groups].map(([id,models])=>'<details open class="learnCustomer"><summary>'+esc([prod(id)?.code,prod(id)?.name||'商品已移除'].filter(Boolean).join(' · '))+'</summary>'+[...models].map(([m,items])=>'<details open><summary>'+esc(m)+' · '+items.length+' 项</summary>'+items.join('')+'</details>').join('')+'</details>').join('')
  }
  $('learnHistory').ontoggle=function(){
   if(this.open&&!this.lastElementChild.childElementCount)this.lastElementChild.innerHTML=history()

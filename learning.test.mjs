@@ -14,12 +14,12 @@ test('独立确认、审核、冲突、重置、撤销和隔离',()=>{
   o.id=i;record(d,o,'爸爸');record(d,o,'爸爸')
   assert.equal(get().n,i);assert.equal(get().prior,i>=3);assert.equal(get().auto,i===5)
  }
- assert(!get('乙'));assert(!lookup(d,'甲','22款车型 旧称',l))
+ assert(get('乙').auto);assert(!lookup(d,'甲','22款车型 旧称',l))
  assert(!lookup(d,'甲',o.raw+'取消',l))
  const act=action=>review(d,{action,index:get().i,role:'妈妈'})
  act('全局审核');assert(get('乙').auto)
  l.p='b';o.id++;record(d,o,'爸爸')
- assert(get().blocked);assert.equal(get().n,1);assert(!get('乙'))
+ assert(get().blocked);assert.equal(get().n,1);assert(get('乙').blocked)
  assert.throws(()=>act('全局审核'))
  act('复核');assert.equal(get().n,0)
  d.learning.push({action:'目录变更'});assert(get().blocked)
@@ -97,17 +97,17 @@ test('合成留出订单对照：同客户改数量、异客户、异年款',asy
  for([client,raw] of cases){
  await ctx.createOrder()
  assert.equal(lines.length,1);assert.equal(lines[0].q,3)
- assert.equal(lines[0].p,trained&&client==='甲'&&raw.startsWith('21')?'p':undefined)
+ assert.equal(lines[0].p,trained&&raw.startsWith('21')?'p':undefined)
  }
  }
 })
-test('历史按同客户已确认单去重，跨车型和规格不加权，俗称仅辅助排序',()=>{
+test('历史按全厂已确认单去重，跨车型和规格不加权，俗称仅辅助排序',()=>{
  const x={id:'a',name:'24款星辰A1水箱框架带纸箱'}
  const o={client:'甲',lines:[{p:'a'},{p:'a'}],issued:100,status:1,id:1}
  const d={o:[o,{...o,status:0},{...o,client:'乙'},{...o,status:2,issued:200,id:2}]}
  const h=learning.history(d,'甲').get('a')
  assert.deepEqual(h,{count:2,last:200,order:2})
- assert.equal(learning.history(d,'丙').size,0)
+ assert.deepEqual(learning.history(d,'丙').get('a'),h)
  const score=(q,h)=>learning.evidence(q,x,h).bonus
  assert(score('A1龙门架',h)>score('A1龙门架'))
  for(const q of ['B2龙门架','23款星辰A1龙门架','A1水箱架不带纸箱']){
