@@ -1,5 +1,9 @@
 # Mac 试用与联想迁移手册
 
+## 2026-12-27 · 订单核对与改选学习（未发布）
+
+更新时将 order-check.js 与 server.mjs、index.html、learning.js 和 kf-match.mjs 一并同步。在原账套和备份核实后按授权重启服务并刷新网页。检查已登录页面能读取 /order-check.js，使用隔离合成清单验证网页预览及微信草稿。
+
 ## 2026-12-27 · 商品共享规则（未发布）
 
 更新网站和微信接收进程时随源码部署 [ORDER_SKILL.md](ORDER_SKILL.md)，放在 cloud-order.mjs 同目录且进程可读。核对旧记录汇总、纠错和网页缓存后再验收。

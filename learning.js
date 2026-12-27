@@ -14,7 +14,9 @@ globalThis.learning=(()=>{
    const k=key(o.raw,l),pair=JSON.stringify([k,l.p])
    if(!k||seen.has(pair)||events.some(e=>e.order===o.id&&e.k===k&&e.p===l.p))continue
    seen.add(pair)
-   events.push({action:'确认',order:o.id,c:o.client,k,p:l.p,role,at:Date.now()})
+   const event={action:'确认',order:o.id,c:o.client,k,p:l.p,role,at:Date.now()}
+   if(l.proposed&&l.proposed!==l.p&&d.p.some(x=>x.id===l.proposed))event.rejected=l.proposed
+   events.push(event)
   }
  }
  // 保留事件原文，只在读取时生成单件关系。模糊上下文继续按原文隔离。
@@ -41,11 +43,18 @@ globalThis.learning=(()=>{
   }
   return JSON.stringify([context,text,side,unit])
  }
+ // 改选仅影响同一叫法、车型、方向和单位。人工重新确认可恢复候选。
+ function rejectedProducts(old,rejected,selected){
+  const ids=new Set(old?.excluded||[])
+  if(rejected)ids.add(rejected)
+  ids.delete(selected)
+  return [...ids]
+ }
  function states(d){
   const map=new Map(),events=d.learning||[],seen=new Set()
   for(const [i,e] of events.entries()){
    if(e.action==='目录变更'){
-    for(const s of map.values())if(s.status!=='撤销')Object.assign(s,{status:'失效',n:0,global:false})
+    for(const s of map.values())if(s.status!=='撤销')Object.assign(s,{status:'失效',n:0,excluded:[]})
     continue
    }
    const part=partIdentity(e.k)
@@ -57,14 +66,19 @@ globalThis.learning=(()=>{
     const same=old?.p===e.p
     const blocked=old&&old.status!=='撤销'&&(!same||['冲突','失效'].includes(old.status))
     const n=same?old.n+1:1
-    map.set(id,{...e,part,i,n,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选'})
+    const excluded=rejectedProducts(old,e.rejected,e.p)
+    map.set(id,{...e,part,i,n,excluded,status:blocked?'冲突':n>=5?'可预选':n>=3?'优先推荐':'候选'})
    }else if(old&&e.action!=='全局审核'){
     old.i=i
     // 旧审核仅对原客户有效，不能解除其他客户造成的冲突。
     if(!e.shared&&(old.c!==e.c||old.status==='冲突'||!e.perPart&&old.k!==e.k)){
      Object.assign(old,{n:0,status:'冲突'})
     }else{
-     if(e.action==='纠错')old.p=e.p
+     if(e.action==='撤销')old.excluded=[]
+     if(e.action==='纠错'){
+      old.excluded=rejectedProducts(old,old.p,e.p)
+      old.p=e.p
+     }
      Object.assign(old,{n:0,status:e.action==='撤销'?'撤销':'待积累'})
     }
    }
@@ -183,7 +197,7 @@ globalThis.learning=(()=>{
   if(/取消|改量|改到|改为|改成|不要|不用|延后/.test(raw))return {items:[],notes:['货号单含取消或改量，请先整理为最终清单']}
   return {items,byCode:true,notes:[]}
  }
- return {record,states,lookup,review,related,history,evidence,codeOrder,codeKey,codeKeys,matchesCode}
+ return {record,states,lookup,review,canLearn:(raw,line)=>!!key(raw,line),related,history,evidence,codeOrder,codeKey,codeKeys,matchesCode}
 })()
 
 // 旧记录缺单位时仅提示，不合并学习次数。

@@ -56,11 +56,18 @@ test('独立内存服务：草稿、确认、重试、打印和恢复',async t=>
  await post('catalog',{type:'p',name:'测试件',price:2,origin:'B-1',code:'Q001',saleUnit:'只'})
  await post('backup')
  const snapshot=d.snapshots[0]
- const fields={client:d.c[0].id,lines:[{word:'别称',q:2,p:d.p[0].id,name:'测试件',price:2,ai:true,side:'',unit:'件'}]}
+ const fields={client:d.c[0].id,lines:[{word:'别称',proposed:d.p[1].id,q:2,p:d.p[0].id,name:'测试件',price:2,ai:true,side:'',unit:'件'}]}
  await post('new',{...fields,raw:'别称2件'})
  assert.equal(d.entries.length,0);assert(!d.learning)
  const confirm={...fields,verified:true,id:d.result,v:1,token:crypto.randomUUID()}
+ await assert.rejects(post('confirm',confirm),/核对订单差异/)
+ const current=await (await fetch('http://127.0.0.1:'+port+'/api',{headers:{'x-key':key,cookie}})).json()
+ assert.equal(current.entries.length,0)
+ assert(!current.learning?.length)
+ confirm.checkedSource=true
  await post('confirm',confirm);await post('confirm',confirm)
+ assert.equal(d.learning[0].rejected,d.p[1].id)
+ assert.equal(d.o[0].checkedSource,true)
  assert.equal(d.learning.length,1);assert.equal(d.entries.length,1)
  assert.equal(d.entries[0].amount,400)
  const before=d.entries
@@ -298,4 +305,39 @@ test('无换行的多货号清单不作为单个货号识别',()=>{
  const products=[{id:'a',code:'A12345',name:'合成前杠',price:1},{id:'b',code:'B12345',name:'合成后杠',price:2}]
  assert.equal(learning.codeOrder('A12345 合成前杠 2 个 B12345 合成后杠 3 个 × 3',products),null)
  assert.equal(learning.codeOrder('A12345 × 2',products).items[0].q,2)
+})
+
+test('原文独立核对行数、合计、错位数量、规格、重复与缺方向',async()=>{
+ await import('./order-check.js')
+ const p=[{id:'a',name:'前杠',code:'0001',price:1},{id:'b',name:'后杠',price:2},{id:'c',name:'倒车镜',price:3}]
+ const a={word:'前杠',sourceCode:'0001',p:'a',q:2,unit:'件'}
+ const b={word:'后杠',p:'b',q:3,unit:'件'}
+ const raw='货号 品名 数量\n0001 前杠 2件\n后杠 3件\n合计5件'
+ const inspect=(lines,text=raw)=>orderCheck(text,lines,p,x=>x.id==='c')
+ const ok=inspect([a,b])
+ assert.deepEqual(ok.notes,[])
+ assert.equal(ok.expected,5)
+ assert.deepEqual(ok.rows.map(x=>x.level),['green','green'])
+ const missing=inspect([b])
+ assert.equal(missing.count,2)
+ assert.equal(missing.actual,3)
+ assert.match(missing.notes.join(' '),/漏行.*相差 2.*0001前杠/)
+ const swapped=inspect([{...a,q:3},{...b,q:2}])
+ assert.equal(swapped.expected,swapped.actual)
+ assert(swapped.rows.every(row=>row.level==='yellow'&&row.reason.includes('原文数量')))
+ assert.match(inspect([a,a]).rows[0].reason,/重复/)
+ assert.equal(inspect([{...a,q:0}]).rows[0].level,'red')
+ assert(inspect([{...a,p:null}]).blocked)
+ assert(inspect([{word:'倒车镜',p:'c',q:1}]).blocked)
+ const pair=['左','右'].map(side=>({p:'c',side,word:'倒车镜',q:1}))
+ const split=inspect(pair,'倒车镜左右各1件')
+ assert(!split.blocked)
+ assert.equal(split.count,null)
+ assert(!split.rows.some(row=>row.reason.includes('重复')))
+ assert.equal(inspect([a,{...b,unit:'套'}]).actual,null)
+ for(const text of ['前杠2件改为3件','后杠取消','A001 2024款','前杠 10/20件','前杠 2.5件']){
+  const audit=inspect([a],text)
+  assert(audit.notes.length)
+  assert.equal(audit.expected,null)
+ }
 })

@@ -186,7 +186,17 @@ button.productPhoto{position:relative;display:block;flex:none;width:84px;height:
  </form>
 </dialog><div id="msg" role="status"></div>
 <style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.pair{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;border-top:1px solid #dae3f1;padding:14px 0;overflow-wrap:anywhere}label{display:block;margin:8px 0}dialog{max-height:90vh}#msg{max-width:90vw}nav button{padding:9px 12px}#items{overflow-wrap:anywhere}</style><script src="/xlsx.js"></script>
+<style>
+.orderAudit{margin:12px 0;padding:12px 14px;background:#f3f6fb;border:1px solid #d8e1ed;border-radius:10px;overflow-wrap:anywhere}
+.orderAudit ul{margin:6px 0 0;padding-left:20px;color:#814400;font-size:14px}
+.auditMark{display:inline-block;margin:4px 6px 4px 0;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:600}
+.auditMark.green{background:#def5e9;color:#105c40}
+.auditMark.yellow{background:#fff0c4;color:#7e4802}
+.auditMark.red{background:#ffe1dc;color:#952c23}
+.orderSource{white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto}
+</style>
 <script src="/learning.js"></script>
+<script src="/order-check.js"></script>
 <script>
 // An already running V0.4 server can still serve this HTML until restarted.
 const learningReady=!!globalThis.learning
@@ -1257,7 +1267,7 @@ function rank(word,c,mem){
  const n=norm(x.name).replace(/\s/g,''),alias=(x.alias||'').split(/[,，;；、]/).filter(Boolean).some(a=>norm(a.trim())===w),score=[...w].filter(t=>n.includes(t)).length
  const evidence=learning.evidence(word,x,purchases.get(x.id))
  const codeHit=!!x.code&&learning.matchesCode(x.code,word)
- return {...x,historyLabel:evidence.label,match:codeHit||n===w||alias,score:score+(codeHit?10000:0)+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
+ return {...x,historyLabel:evidence.label,match:codeHit||n===w||alias,score:score-(mem?.excluded?.includes(x.id)&&!codeHit?10000:0)+(codeHit?10000:0)+evidence.bonus+(alias?80:0)+(x.id===mem?.p&&mem.prior?1000:0)+(n.includes(w)?20:0),prior:x.id===mem?.p?mem.status:""}
  }).sort((a,b)=>b.score-a.score)
 }
 function selectPart(l,x){Object.assign(l,{p:x.id,price:x.price,name:x.name,cat:x.cat,code:x.code||''})}
@@ -1371,6 +1381,32 @@ function catalogBlock(raw){
  }
  return {items,notes}
 }
+function auditBadge(row){
+ const label={red:'待补全',yellow:'待核对',green:'已匹配'}[row.level]
+ return '<span class="auditMark '+row.level+'">'+label+' · '+esc(row.reason)+'</span>'
+}
+function auditSummary(audit){
+ if(!audit)return ''
+ const counts={red:0,yellow:0,green:0}
+ for(const row of audit.rows)counts[row.level]++
+ const badges=Object.entries(counts).map(([level,n])=>{
+  const title={red:'待补全',yellow:'待核对',green:'已匹配'}[level]
+  return '<span class="auditMark '+level+'">'+title+' '+n+'</span>'
+ }).join('')
+ const measure=(count,sum)=>count==null?'需人工核对':count+' 行'+(sum==null?'':' · 数量 '+sum)
+ return '<div class="orderAudit noprint">'+badges+'<div>原文 '+measure(audit.count,audit.expected)+'　当前 '+measure(audit.rows.length,audit.actual)+'</div>'+
+  (audit.notes.length?'<ul>'+audit.notes.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':'')+'</div>'
+}
+function previewLine(row,items){
+ const [item,side,qty,unit]=row.querySelectorAll('select,input')
+ const original=items[Number(row.dataset.index)]
+ const x=prod(item.value)
+ const proposed=original.product||original.candidates?.[0]?.x.id
+ const line={ai:true,word:original.word,q:Number(qty.value),side:x&&divided(x)?side.value:'',unit:unit.value.trim(),
+  sourceCode:original.sourceCode,recommendation:original.recommendation,proposed}
+ if(x)selectPart(line,x)
+ return line
+}
 async function previewAI(button){
  if($('raw').value.includes('待核'))return toast('请先对照原图补全待核文字')
  const previewClient=$('client').value,source=$('raw'),raw=source.value.trim(),panel=$('aiPanel')
@@ -1395,7 +1431,7 @@ async function previewAI(button){
  const previewRev=d.rev
  const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
- form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.cloudAI?'订单识别预览 · 请核对改量、取消和漏项':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
+ form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.cloudAI?'订单识别预览 · 请核对改量、取消和漏项':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+'<div data-audit role="status"></div>'+items.map((precise,index)=>{
  const {word,side,q,unit}=precise
  const suggested=prod(precise.product)
  const m=result.byCode?null:learning.lookup(d,previewClient,raw,{word,side,unit})
@@ -1410,19 +1446,29 @@ async function previewAI(button){
  const list=[suggested,prod(precise.alternative),...(precise.suggestions||[]).map(prod),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
+ if(m?.excluded?.length&&!precise.sourceCode){
+  candidates.sort((a,b)=>Number(m.excluded.includes(a.x.id))-Number(m.excluded.includes(b.x.id)))
+ }
  if(m?.prior&&!precise.sourceCode)candidates=[{x:prod(m.p)},...candidates.filter(c=>c.x.id!==m.p)]
  const hint=precise.sourceCode?'货号 '+precise.sourceCode+(auto?' 与品名一致，已预选，可更改':' · 请核对首选商品、品名和规格'):
  result.cloudAI&&precise.conflict?'商品待确认，请选择对应商品':result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'已预选，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
- return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
+ return `<div class="line" data-index="${index}"><span data-level></span><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
  <small data-purchase></small><select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&x.id===(result.catalogAI?suggested.id:precise.candidates[0].x.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
  <div class="row"><select aria-label="方向">${['','左','右'].map(v=>`<option value="${v}" ${side===v?'selected':''}>${v||'方向未指定'}</option>`).join('')}</select>
  <input aria-label="数量" type="number" inputmode="numeric" min="1" max="9999" required placeholder="数量" style="width:90px" value="${q||''}">
  <input aria-label="单位" ${precise.checkPack?'required pattern=".*\\S.*"':''} maxlength="8"  style="width:74px" placeholder="单位" value="${esc(unit)}">
- <button type="button" onclick="this.closest('.line').remove()">移除</button></div></div>`
+ <button type="button" data-remove>移除</button></div></div>`
  }).join('')+'<p><button type="submit" class="blue wide">核对后生成草稿</button></p>'
+ function refreshAudit(){
+  const rows=[...form.querySelectorAll('.line')]
+  const audit=orderCheck(raw,rows.map(row=>previewLine(row,items)),d.p,divided)
+  form.querySelector('[data-audit]').innerHTML=auditSummary(audit)
+  rows.forEach((row,i)=>row.querySelector('[data-level]').innerHTML=auditBadge(audit.rows[i]))
+ }
  for(const row of form.querySelectorAll('.line')){
+ row.querySelector('[data-remove]').onclick=()=>{row.remove();refreshAudit()}
  const select=row.querySelector('select')
  select.onchange=()=>{
  syncPreviewSide(row)
@@ -1431,6 +1477,9 @@ async function previewAI(button){
  }
  select.onchange()
  }
+ form.oninput=refreshAudit
+ form.onchange=refreshAudit
+ refreshAudit()
  form.onsubmit=async e=>{
  e.preventDefault()
  if((result.byCode||result.cloudAI)&&d.rev!==previewRev)return toast('数据已变化，请重新核对货号')
@@ -1439,11 +1488,10 @@ async function previewAI(button){
  if(busy)return toast('正在同步，请稍后再试')
  const lines=[]
  for(const row of form.querySelectorAll('.line')){
- const [item,side,qty,unit]=row.querySelectorAll('select,input')
+ const item=row.querySelector('select')
  const x=prod(item.value)
  if(!x||x.price===null||item.selectedOptions[0].textContent!==x.name+' · '+money(x.price))return toast('商品已变化，请重新识别')
- const l={ai:true,word:row.querySelector('b').textContent,side:divided(x)?side.value:'',unit:unit.value.trim(),q:Number(qty.value)}
- selectPart(l,x);lines.push(l)
+ lines.push(previewLine(row,items))
  }
  if(!lines.length)return toast('请先识别有效配件')
  if(await api('new',{raw,lines,client:$('client').value,nick:$('nick')?.value.trim()||''})){
@@ -1494,7 +1542,7 @@ async function createOrder(){
  else if(m.auto){selectPart(l,prod(m.p));l.learned=true}
  }
  if(!lines.length||lines.some(l=>!l.word||l.q>9999))return toast('请核对配件名和数量')
- if(await api('new',{raw,client,lines,nick:$('nick')?.value.trim()||''})){current=d.result;last=Date.now();render();scrollTo(0,0)}
+ if(await api('new',{raw,client,lines,recognized:true,nick:$('nick')?.value.trim()||''})){current=d.result;last=Date.now();render();scrollTo(0,0)}
 }
 async function openOrder(id){
  if(busy)return
@@ -1670,27 +1718,29 @@ function kfHint(line,i,hist,preview){
  const notes=[disagreement?'历史选品与当前候选不同，请核对':'',h&&prod(h.p)?h.label+' · '+prod(h.p).name:'',info.recommendation,labels.length?'建议核对 '+labels.join(' / '):''].filter(Boolean)
  return notes.length?'<div class="note noprint">'+esc(notes.join(' · '))+'</div>':''
 }
+function draftAudit(o){
+ if(o.status||!(o.recognized||o.botSource||o.lines.some(l=>l.ai)))return null
+ return orderCheck(o.raw,o.lines,d.p,divided)
+}
 function detail(){
  const extra=new Set(ord().lines.map(x=>x.cat).filter(c=>c&&!defaults.some(a=>a[0]===c)))
  bins=[...defaults.slice(0,-1),...Array.from(extra,c=>[c,/(?!)/]),defaults.at(-1)]
  const kf=ord().botSource&&!ord().status&&identity?.level==='管理员'
  const historyRows=kf?learning.orderHistory(d,ord()):[]
  const preview=kf&&kfPreview?.id===current&&kfPreview.v===ord().v?kfPreview:null
- const o=ord(),editing=mine()&&!o.status,ready=o.lines.every(l=>l.p),l=lock()
+ const o=ord(),audit=draftAudit(o),editing=mine()&&!o.status,ready=o.lines.every(l=>l.p),l=lock()
  app.innerHTML='<div class="row"><h1 class="space">'+['订单草稿','打印预览','已标记打印'][o.status]+' #'+current+'</h1>'+btn('返回订单',"go('订单')")+'</div><section>'+
  (o.status?'<h2>试用销售单 · '+esc(client(o.client))+'</h2><small>'+new Date(o.issued||o.time).toLocaleString()+'</small>':
  '<div class="row"><b class="space">'+(editing?'正在编辑 · 自动保存':l?l.role+' 正在编辑 · 只读':'可接手')+'</b>'+(editing?btn(l.ask?l.ask+' 申请接手 · 交出':'交出编辑权',"control('release')"):l?btn('申请接手',"control('ask')"):btn('开始编辑',"control('lock')"))+'</div><p>客户 '+(editing?'<select onchange="changeCustomer(this.value)">'+options(o.client)+'</select>':esc(client(o.client)))+'</p>')+
- '<div class="note noprint">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+
- (kf?'<button id="kfPreview" onclick="previewKf()">智能匹配预览</button><small> 仅提示，选择客户后显示历史推荐</small>':'')+
- grouped(o,(x,i)=>'<div class="line"><small>'+esc(x.word)+'</small>'+(kf?kfHint(x,i,historyRows,preview):'')+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
+ '<div class="note noprint orderSource">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+auditSummary(audit)+
+ (kf?'<button id="kfPreview" onclick="previewKf()">智能匹配预览</button><small> 仅提示，按全厂共享规则推荐</small>':'')+
+ grouped(o,(x,i)=>'<div class="line">'+(audit?auditBadge(audit.rows[i]):'')+'<small>'+esc(x.word)+'</small>'+(kf?kfHint(x,i,historyRows,preview):'')+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
  (editing?btn('＋ 添加配件','pick('+o.lines.length+')'):'')+'<p class="line row">'+(ready?'合计':'已选小计')+'<span class="space"></span><strong>'+total(o)+'</strong></p>'+
- (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
+ (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client||audit?.blocked?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
 }
 async function control(op){if(await api(op)){last=Date.now();render();if(op==='ask')toast('已请求编辑权，交接后点击开始编辑')}}
 function changeCustomer(client){
- const lines=structuredClone(ord().lines)
- for(const l of lines)if(l.learned){delete l.learned;delete l.p;delete l.price;delete l.name;delete l.cat}
- save({client,lines})
+ save({client})
 }
 async function save(change){
  if(!mine())return toast('请重新获取编辑权')
@@ -1715,13 +1765,26 @@ function choose(i,id){if(prod(id).price===null)return toast('请先在商品档�
  const paired=divided(prod(id))
  if(!confirm(paired?'更换后保留原方向和单位，请确认适用。':'更换后按商品名称确定规格，不另标左右，请核对单位。'))return
  if(!paired)lines[i].side=''
-}if(lines[i].p!==id){delete lines[i].directionNote;delete lines[i].recommendation;delete lines[i].suggestions}selectPart(lines[i],prod(id));closeBox();save({lines})}
+}if(lines[i].p!==id){
+ if(lines[i].ai)lines[i].proposed??=lines[i].p||lines[i].suggestions?.[0]
+ delete lines[i].conflict
+ delete lines[i].learned
+ delete lines[i].directionNote;delete lines[i].recommendation;delete lines[i].suggestions}selectPart(lines[i],prod(id));closeBox();save({lines})}
 function confirmOrder(){
  const o=ord()
  if(o.lines.some(l=>divided(prod(l.p))&&!['左','右'].includes(l.side)))return toast('请先为共用件选择左右方向')
- modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。发货时由管理人员在成品库存另办出库。</small>'+(learningReady&&!clerk?'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
+ const audit=draftAudit(o)
+ if(audit?.blocked)return toast('请先补全红色标记行')
+ const acknowledge=audit?.notes.length?auditSummary(audit)+'<div class="orderSource">'+esc(o.raw)+'</div><label><input type="checkbox" id="checkedSource"> 已对照原文核实差异和最终数量</label>':''
+ const fixes=o.lines.filter(l=>l.proposed&&l.proposed!==l.p&&prod(l.proposed)&&learning.canLearn(o.raw,l))
+ const changes=fixes.map(l=>'<li>'+esc(l.word)+'：'+esc(prod(l.proposed).name)+' → '+esc(l.name)+'</li>').join('')
+ const corrections=changes?'<p>加入学习时将记录以下改选</p><ul>'+changes+'</ul>':''
+ modal('<h2>确认客户与金额</h2><p>'+esc(client(o.client))+' · '+total(o)+'</p><small>确认即计入客户应收并锁单，已付款请另记收款。发货时由管理人员在成品库存另办出库。</small>'+acknowledge+(learningReady&&!clerk?corrections+'<p><label><input type="checkbox" id="verified"> 已逐行核对原话与选品，加入学习</label></p>':'')+btn('确认无误','submitOrder()','blue wide'))
 }
-async function submitOrder(){const o=ord();if(await api('confirm',{verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
+async function submitOrder(){
+ const o=ord(),checkedSource=$('checkedSource')?.checked
+ if($('checkedSource')&&!checkedSource)return toast('请先对照原文核实差异')
+ if(await api('confirm',{checkedSource,verified:$('verified')?.checked,lines:o.lines,client:o.client})){closeBox();render();toast('已同步至待打印')}}
 async function markPrinted(){if(confirm('确认纸单已出纸？此操作只更新状态，不会再次打印。')&&await api('print')){render();toast('已标记打印')}}
 async function review(index,action){
  const note=action==='撤销'?'停止使用这条关系，不影响历史订单。':'保留最新商品，从零重新累计。'
@@ -1773,7 +1836,9 @@ function center(){
    const models=groups.get(s.p)
    if(!models.has(model))models.set(model,[])
    const actions=d.local&&s.status!=='撤销'?['复核','纠错','撤销'].map(a=>btn(a,a==='纠错'?'correctPart('+s.i+')':'review('+s.i+',&quot;'+a+'&quot;)')).join(''):''
-   models.get(model).push('<div class="learnItem"><div><b>'+esc(phrase)+'</b>'+source(s,raw)+'</div><div>→ '+esc(name)+'<small>'+esc(code)+'</small></div><div>'+esc(s.status)+'<small>连续 '+s.n+' 次</small></div><div class="row">'+actions+'</div></div>')
+   const excluded=s.excluded.map(id=>prod(id)?.name).filter(Boolean)
+   const avoided=excluded.length?'<small>曾改选，降低推荐：'+esc(excluded.join('、'))+'</small>':''
+   models.get(model).push('<div class="learnItem"><div><b>'+esc(phrase)+'</b>'+source(s,raw)+'</div><div>→ '+esc(name)+'<small>'+esc(code)+'</small>'+avoided+'</div><div>'+esc(s.status)+'<small>连续 '+s.n+' 次</small></div><div class="row">'+actions+'</div></div>')
    count++
   }
   $('learnList').innerHTML='<small>'+groups.size+' 种商品 · '+count+' 条共享规则</small>'+[...groups].map(([id,models])=>'<details open class="learnCustomer"><summary>'+esc([prod(id)?.code,prod(id)?.name||'商品已移除'].filter(Boolean).join(' · '))+'</summary>'+[...models].map(([m,items])=>'<details open><summary>'+esc(m)+' · '+items.length+' 项</summary>'+items.join('')+'</details>').join('')+'</details>').join('')

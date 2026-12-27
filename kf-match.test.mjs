@@ -119,3 +119,23 @@ test('共享规则按独立订单累计，云端只见相关候选序号和次�
  learning.review(d,{index:5,action:'纠错',product:'private-c'})
  assert.equal(learning.lookup(d,'',line.word,line).n,0)
 })
+
+test('核对改选后按叫法降低错选优先级，可撤销，不覆盖人工选择',async()=>{
+ const d=book(),line=row('U5PLUS水箱框架')
+ const correction={...line,p:'private-c',proposed:'private-b'}
+ const o={id:7,client:'甲',raw:line.word,lines:[correction]}
+ learning.record(d,o,'合成')
+ learning.record(d,o,'合成')
+ assert.equal(d.learning.length,1)
+ assert.equal(d.learning[0].rejected,'private-b')
+ const rule=learning.lookup(d,'乙',line.word,line)
+ assert.deepEqual(rule.excluded,['private-b'])
+ const result=await matchDraft(d,[line])
+ assert.deepEqual(result.lines[0].suggestions,['private-c'])
+ assert(!result.lines[0].p)
+ const manual={...line,p:'private-b'}
+ assert.deepEqual((await matchDraft(d,[manual])).lines,[manual])
+ assert(!learning.lookup(d,'乙',line.word,{...line,side:'左'}))
+ learning.review(d,{action:'撤销',index:0})
+ assert((await matchDraft(d,[line])).lines[0].suggestions.includes('private-b'))
+})

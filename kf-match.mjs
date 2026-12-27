@@ -69,7 +69,9 @@ export async function matchDraft(data,lines,{key,request=fetch,raw='',fresh=fals
   if(l.p&&!fresh)return l
   const memory=learning.lookup(data,'',raw||l.word,l,rules)
   if(memory?.blocked||memory&&l.p&&l.p!==memory.p){
-   const suggestions=[l.p,...data.p.filter(x=>l.sourceCode&&learning.matchesCode(x.code,l.sourceCode)).map(x=>x.id)]
+   const suggestions=data.p.filter(x=>l.sourceCode&&learning.matchesCode(x.code,l.sourceCode)).map(x=>x.id)
+   if(!memory.blocked)suggestions.push(memory.p)
+   if(!memory.excluded.includes(l.p))suggestions.push(l.p)
    for(const field of ['p','price','name','cat','code'])delete l[field]
    l.suggestions=[...new Set(suggestions.filter(Boolean))].slice(0,5)
    l.conflict=true
@@ -84,9 +86,11 @@ export async function matchDraft(data,lines,{key,request=fetch,raw='',fresh=fals
   const ambiguous=a.ambiguous||l.side&&a.side&&l.side!==a.side
   const side=l.side||a.side
   const coded=l.sourceCode?products.filter(o=>learning.matchesCode(o.x.code,l.sourceCode)):[]
-  const options=ambiguous?[]:candidates(a,products,side)
+  // 错选项仍可手动查找。明确货号保留在首位，冲突时禁止预选。
+  const excluded=memory?.excluded||[]
+  const options=ambiguous?[]:candidates(a,products,side).filter(o=>!excluded.includes(o.x.id))
   if(ambiguous&&!coded.length)return l
-  if(memory?.n&&!ambiguous&&!l.sourceCode){
+  if((memory?.n||excluded.length)&&!ambiguous&&!l.sourceCode){
    const learned=products.find(o=>o.x.id===memory.p)
    const pair=stock.get(memory.p).slots.length===2
    const compatible=learning.evidence(l.word,learned.x).bonus>=0&&
@@ -97,7 +101,7 @@ export async function matchDraft(data,lines,{key,request=fetch,raw='',fresh=fals
     return {...l,p:x.id,name:x.name,price:x.price,cat:x.cat,code:x.code||'',side:pair?side:'',recommendation:'全厂共享规则预选'}
    }
    if(compatible&&!options.some(o=>o.x.id===memory.p))options.push({...learned,exact:false,fit:0})
-   if(memory.prior&&compatible)options.unshift(...options.splice(options.findIndex(o=>o.x.id===memory.p),1))
+   if((memory.prior||excluded.length)&&compatible)options.unshift(...options.splice(options.findIndex(o=>o.x.id===memory.p),1))
    if(different)l.conflict=true
   }
   const same=coded.length===1&&options.find(o=>o.x.id===coded[0].x.id)

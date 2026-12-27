@@ -1,5 +1,6 @@
 import {health,cloudRequest} from './reliability.mjs'
 import './learning.js'
+import './order-check.js'
 import {matchDraft,sourceLines,trustedText} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
 import {suggest,enabled,transcribe} from './ai.mjs'
@@ -73,6 +74,9 @@ function snap(){db.prepare('INSERT INTO snapshots VALUES(?,?)').run(Date.now(),J
 let stamp=0
 const locks=Object.create(null),seen=new Set()
 function check(x,msg='资料不完整'){if(!x)throw Error(msg)}
+function hasRecognition(order){
+ return order.recognized||order.botSource||order.lines.some(l=>l.ai)
+}
 function newDraft(d,{role,client='',raw,nick='',lines}){
  const order={owner:role,id:(d.o[0]?.id||0)+1,client,raw,nick,lines,status:0,v:1,time:Date.now(),role}
  d.o.unshift(order)
@@ -106,6 +110,7 @@ function apply(d,b){
  if(op==='new'){
  check(b.raw?.trim()&&b.raw.length<=3000&&Array.isArray(b.lines)&&b.lines.length)
  const order=newDraft(d,{role,client:b.client||'',raw:b.raw,nick:b.nick||'',lines:b.lines})
+ if(b.recognized===true||hasRecognition(order))order.recognized=true
  locks[order.id]={user,role,end:now+45000};return order.id
  }
  const o=d.o.find(x=>x.id===id);check(o,'找不到订单')
@@ -119,6 +124,7 @@ function apply(d,b){
  else{
  check(!o.status&&l?.user===user,'编辑权限已失效，请重新打开')
  check(['save','confirm'].includes(op)&&Array.isArray(b.lines)&&b.lines.length)
+ if(hasRecognition(o))o.recognized=true
  o.lines=b.lines;o.client=b.client
  for(const line of o.lines)check(Number.isInteger(line.q)&&line.q>0&&line.q<=9999,'数量范围 1–9999')
  if(op==='confirm'){
@@ -134,6 +140,14 @@ function apply(d,b){
  line.saleUnit=x.saleUnit||''
  line.cat=x.cat
  check(x.price===line.price&&x.name===line.name,'商品已更新，请重新选择')
+ }
+ if(hasRecognition(o)){
+  const audit=orderCheck(o.raw,o.lines,d.p,x=>items.get(x.id).slots.length===2)
+  check(!audit.blocked,'请先补全商品、方向和数量')
+  if(audit.notes.length){
+   check(b.checkedSource===true,'请先对照原文核对订单差异')
+   o.checkedSource=true
+  }
  }
  if(b.verified===true)learning.record(d,o,role)
  if(o.nick&&!d.nick.some(n=>n.name===o.nick&&n.c===o.client))d.nick.unshift({name:o.nick,c:o.client})
@@ -223,6 +237,10 @@ const handler=async(req,res)=>{
    lines=snapshot===data?result.lines:draftLines(data,items)
   }
   const d=structuredClone(data)
+  for(const line of lines){
+   const proposed=line.p||line.suggestions?.[0]
+   if(proposed)line.proposed=proposed
+  }
   const order=newDraft(d,{role:owner,raw,lines})
   order.botSource=b.id
   const orderId=order.id
@@ -256,6 +274,7 @@ const handler=async(req,res)=>{
   return res.end(readFileSync('index.html','utf8').replace('/*ACCOUNT*/null',JSON.stringify({name:session.name,id:session.id,level:session.level})))
  }
  if(!session){res.statusCode=401;return send({error:'请重新登录'})}
+ if(req.url==='/order-check.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('order-check.js'))}
  if(req.url==='/learning.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('learning.js'))}
  if(req.url==='/xlsx.js'){res.setHeader('Content-Type','application/javascript');return res.end(readFileSync('xlsx.full.min.js'))}
  check(req.headers['x-key']===session.id,'账号已切换，请刷新页面')
@@ -333,7 +352,7 @@ const handler=async(req,res)=>{
       result={
        items:matched.lines.map(l=>({
         word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,
-        sourceCode:l.sourceCode,conflict:!l.p,suggestions:l.suggestions
+        sourceCode:l.sourceCode,conflict:!l.p,suggestions:l.suggestions,recommendation:l.recommendation
        })),
        notes:matched.cloud==='已回退本机'?['云端排序超时，已回退本机规则']:[],
        catalogAI:true,cloudAI:true
