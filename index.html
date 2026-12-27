@@ -546,7 +546,7 @@ function orderTransfer(files,text){
  if(file&&/\.(xlsx?|csv)$/i.test(file.name))return orderExcel(file)
  if(file&&(/^image\/(png|jpeg|webp|heic|heif|bmp|gif)$/i.test(file.type)||/\.(png|jpe?g|webp|heic|heif|bmp|gif)$/i.test(file.name))){
   if(file.size>20000000)return alert('请选择 20 MB 以内的图片')
-  modal('<h2>这张图片用来做什么？</h2><img class="wide" style="max-height:36vh;object-fit:contain" alt="图片预览"><p>要货单在本机转写文字，配件照片仅查相似商品。</p><div class="fields"><button class="blue" id="asList">识别要货单</button><button id="asPart">拍照找件</button></div>')
+  modal('<h2>这张图片用来做什么？</h2><img class="wide" style="max-height:36vh;object-fit:contain" alt="图片预览"><p>'+(d.cloudOrderEnabled?'整张要货单图片将发送至云端转写':'要货单在本机转写文字')+'，配件照片仅查相似商品。</p><div class="fields"><button class="blue" id="asList">识别要货单</button><button id="asPart">拍照找件</button></div>')
   const image=box.querySelector('img')
   const url=URL.createObjectURL(file)
   image.onload=image.onerror=()=>URL.revokeObjectURL(url)
@@ -596,6 +596,21 @@ function pasteOrderBox(){
  $('pasteOrder').focus()
  $('readPaste').onclick=()=>orderTransfer([],$('pasteOrder').value)
 }
+async function readOrderSheet(ws){
+ const rows=learning.orderRows(ws,XLSX)
+ if(recognition)throw Error('请先停止当前识别')
+ if(!openTextOrder(false))return
+ const status=$('aiPanel'),source=$('raw'),before=source.value
+ const job=startRecognition(status,'正在逐行转写表格')
+ try{
+  const result=await recognize(job,'/order-table',JSON.stringify(rows),160000)
+  if(recognition!==job||!source.isConnected)return
+  if(source.value!==before){status.textContent='文字已修改，请重新导入';return}
+  if(!result.text){status.textContent=result.error||'表格转写失败，请核对';return}
+  finishRecognition(job)
+  fillOrderText(result.text)
+ }finally{finishRecognition(job)}
+}
 function orderExcel(dropped,pasted){
  modal(`<h2>导入一张客户订单</h2><p>每次选一个工作表。按本店售价，忽略表内金额。不同客户请分开导入。</p>
  <small>支持拖入合同，或粘贴 Excel 表格。公式只读取已保存的结果。</small><input type="file" class="wide" accept=".xlsx,.xls,.csv" id="orderFile"><small id="orderSource"></small><div id="orderSheet"></div><div id="orderRows"></div>`)
@@ -612,6 +627,18 @@ function orderExcel(dropped,pasted){
    sheets.innerHTML='<label>工作表<select class="wide">'+book.SheetNames.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('')+'</select></label>'
    embeddedLists(book,sheets)
    const select=sheets.querySelector('select')
+   if(d.cloudOrderEnabled){
+    const read=async()=>{
+     try{await readOrderSheet(book.Sheets[book.SheetNames[select.value]])}
+     catch(e){out.textContent=e.message}
+    }
+    if(book.SheetNames.length===1)return await read()
+    const button=document.createElement('button')
+    button.textContent='转写所选工作表'
+    button.onclick=read
+    sheets.append(button)
+    return
+   }
    select.onchange=()=>{
     try{mapOrder(book.Sheets[book.SheetNames[select.value]],out)}
     catch(e){out.textContent=e.message}
@@ -1083,7 +1110,7 @@ function render(){
  if(page==='总览')return overview()
  if(['往来','对账'].includes(page))return finance(page==='对账')
  if(page==='开单'){
- app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row note" id="recognitionBar" style="position:sticky;top:6px;z-index:5;background:#edf4ff" hidden><span class="space" role="status"></span><button style="color:#a12424" onclick="stopRecognition()">停止识别</button></div><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">手写或印刷要货单 · 只在本机识别，请核对漏行、左右和数量。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview" style="width:100%;max-height:48vh;object-fit:contain"><div id="ocrStatus" role="status"></div><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">可输入货号 × 数量（如 A00123 × 2），多项用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" id="textAI" onclick="previewAI(this)">'+(d.cloudOrderEnabled?'DeepSeek 识别 · 先预览':'本地 AI 识别 · 先预览')+'</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn(d.cloudOrderEnabled?'识别并预览 →':'规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
+ app.innerHTML='<div class="row"><h1>开单工作台</h1><span class="space"></span><small>本地账套 · '+role.value+'</small></div><div id="stats" class="stats">'+stats()+'</div>'+shopPanel()+'<div id="wechat" class="grid"><section><h2>微信开单</h2><div class="row note" id="recognitionBar" style="position:sticky;top:6px;z-index:5;background:#edf4ff" hidden><span class="space" role="status"></span><button style="color:#a12424" onclick="stopRecognition()">停止识别</button></div><div class="row">'+btn('粘贴文字','switchMode(false)',mode?'':'sel')+btn('看图录入','switchMode(true)',mode?'sel':'')+'<span class="space"></span>'+btn('填入示例','example()')+btn('拿货示例','pickExample()','sel')+'</div>'+(mode?'<div class="note">手写或印刷要货单 · '+(d.cloudOrderEnabled?'整张清单图片将发送至云端转写':'只在本机识别')+'，请核对漏行、左右和数量。</div><input type="file" accept="image/*" onchange="preview(this)"><img id="preview" style="width:100%;max-height:48vh;object-fit:contain"><div id="ocrStatus" role="status"></div><input id="nick" class="wide" placeholder="微信昵称" value="">':'')+'<textarea id="raw" oninput="showExactPart()" rows="4" maxlength="3000" placeholder="例如：'+sample+'"></textarea><div id="exactPart" aria-live="polite"></div><small>选择客户 · 可在草稿中修改</small><select id="client" class="wide">'+options('')+'</select><p class="sub">可输入货号 × 数量（如 A00123 × 2），多项用逗号或换行分隔</p>'+(d.aiEnabled?'<button class="blue wide" id="textAI" onclick="previewAI(this)">'+(d.cloudOrderEnabled?'DeepSeek 识别 · 先预览':'本地 AI 识别 · 先预览')+'</button><div id="aiPanel" aria-live="polite"></div><hr>':'')+btn(d.cloudOrderEnabled?'识别并预览 →':'规则识别并生成草稿 →','createOrder()','wide sel')+'</section><section><div class="row"><h2 class="space">最近订单</h2>'+btn('查看全部',"go('订单')")+'</div><div id="queue">'+list(5)+'</div></section></div>'
  shopMode(manual)
  if(mode){$('nick').oninput=recommend;recommend()}
  }else if(page==='订单'){
@@ -1137,7 +1164,7 @@ function fillOrderText(text){
  showExactPart()
  source.scrollIntoView({block:'center'})
  if(text.includes('待核'))return toast('请补全待核文字，再点识别')
- if($('textAI')&&text.length<=1000)previewAI($('textAI'))
+ if($('textAI')&&text.length<=(d.cloudOrderEnabled?3000:1000))previewAI($('textAI'))
  else toast('已填入文字，请核对后分段或使用规则识别')
 }
 function preview(el){
@@ -1347,7 +1374,8 @@ function catalogBlock(raw){
 async function previewAI(button){
  if($('raw').value.includes('待核'))return toast('请先对照原图补全待核文字')
  const previewClient=$('client').value,source=$('raw'),raw=source.value.trim(),panel=$('aiPanel')
- if(!raw||raw.length>1000)return toast('请输入 1–1000 字的订单')
+ const limit=d.cloudOrderEnabled?3000:1000
+ if(!raw||raw.length>limit)return toast('请输入 1–'+limit+' 字的订单')
  if(!d.p.length)return toast('请先添加商品')
  const job=startRecognition(panel,'正在匹配配件')
  panel.textContent=''
@@ -1367,18 +1395,24 @@ async function previewAI(button){
  const previewRev=d.rev
  const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
- form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.cloudAI?'DeepSeek 对照商品库 · 请核对改量、取消和漏项':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
+ form.innerHTML='<p class="note">'+(result.exact?'完整品名和数量匹配':result.cloudAI?'订单识别预览 · 请核对改量、取消和漏项':result.catalogAI?'9B 对照商品库 · 请核对改量、取消和漏项':'本地识别预览')+' · 未保存<br>请对照原文核实车型、规格、单位和数量。预选仍需核对，可能有漏项。</p>'+esc(result.notes?.join(' · '))+(result.disputed?'<p><label><input type="checkbox" required> 我已对照原文核对每一项</label></p>':'')+items.map(precise=>{
  const {word,side,q,unit}=precise
  const suggested=prod(precise.product)
  const m=result.byCode?null:learning.lookup(d,previewClient,raw,{word,side,unit})
- const auto=(!m||!m.blocked&&m.p===(result.catalogAI?suggested?.id:precise.candidates?.[0]?.x.id))&&(result.catalogAI?!precise.conflict&&!!suggested&&suggested.price!==null&&(!side||sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R')):precise.auto)
+ const recommended=result.catalogAI?suggested?.id:precise.candidates?.[0]?.x.id
+ const memoryAllows=!m||!m.blocked&&m.p===recommended
+ const validSide=!side||suggested&&(sharedSides(suggested.name)||suggested.name.endsWith(side==='左'?'-L':'-R'))
+ const auto=result.catalogAI
+  ?!precise.conflict&&suggested?.price!=null&&validSide&&(!!precise.sourceCode||memoryAllows)
+  :precise.auto&&memoryAllows
  let candidates=precise.candidates??aiCandidates(word,side,purchases)
  if(result.catalogAI||result.byCode){
  const list=[suggested,prod(precise.alternative),...(precise.suggestions||[]).map(prod),...candidates.map(c=>c.x),...d.p].filter(Boolean)
  candidates=[...new Map(list.map(x=>[x.id,{x}])).values()]
  }
- if(m?.prior)candidates=[{x:prod(m.p)},...candidates.filter(c=>c.x.id!==m.p)]
- const hint=result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'模型推荐，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
+ if(m?.prior&&!precise.sourceCode)candidates=[{x:prod(m.p)},...candidates.filter(c=>c.x.id!==m.p)]
+ const hint=precise.sourceCode?'货号 '+precise.sourceCode+(auto?' 与品名一致，已预选，可更改':' · 请核对首选商品、品名和规格'):
+ result.cloudAI&&precise.conflict?'商品待确认，请选择对应商品':result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'已预选，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
  return `<div class="line"><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
@@ -1399,7 +1433,7 @@ async function previewAI(button){
  }
  form.onsubmit=async e=>{
  e.preventDefault()
- if(result.byCode&&d.rev!==previewRev)return toast('数据已变化，请重新核对货号')
+ if((result.byCode||result.cloudAI)&&d.rev!==previewRev)return toast('数据已变化，请重新核对货号')
  if(previewClient!==$('client').value)return toast('客户已变化，请重新识别')
  if(source.value.trim()!==raw)return toast('原文已变化，请重新识别')
  if(busy)return toast('正在同步，请稍后再试')
@@ -1630,7 +1664,7 @@ async function previewKf(){
 }
 function kfHint(line,i,hist,preview){
  const info=preview?.lines[i]||line,h=hist[i]
- const ids=[...new Set([h?.p,info.p,...(info.suggestions||[])].filter(id=>id&&id!==line.p))]
+ const ids=[...new Set([info.p,...(info.suggestions||[]),h?.p].filter(id=>id&&id!==line.p))]
  const labels=ids.slice(0,4).map(id=>prod(id)?.name).filter(Boolean)
  const disagreement=h&&(info.p?h.p!==info.p:info.suggestions?.length&&!info.suggestions.includes(h.p))
  const notes=[disagreement?'历史选品与当前候选不同，请核对':'',h&&prod(h.p)?h.label+' · '+prod(h.p).name:'',info.recommendation,labels.length?'建议核对 '+labels.join(' / '):''].filter(Boolean)
@@ -1673,7 +1707,7 @@ function choices(i){
  const o=ord(),line=o.lines[i]
  const suggestion=kfPreview?.id===current&&kfPreview.v===o.v?kfPreview.lines[i]:line
  const h=!q&&line&&o.botSource&&!clerk?learning.orderHistory(d,o)[i]:null
- const first=!q?[h?.p,suggestion?.p,...(suggestion?.suggestions||[])].filter(Boolean):[]
+ const first=!q?[suggestion?.p,...(suggestion?.suggestions||[]),h?.p].filter(Boolean):[]
  const priority=x=>first.includes(x.id)?first.indexOf(x.id):100
  $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).sort((a,b)=>priority(a)-priority(b)).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>'<div class="pickRow">'+productThumb(x)+btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')+'</div>').join('')||'没有找到配件'
 }

@@ -2,7 +2,7 @@ import {health,cloudRequest} from './reliability.mjs'
 import './learning.js'
 import {matchDraft,sourceLines,trustedText} from './kf-match.mjs'
 import {post,batch,catalog,stock,inventory} from './ledger.mjs'
-import {suggest,enabled,transcribe,exactOrder} from './ai.mjs'
+import {suggest,enabled,transcribe} from './ai.mjs'
 import {schedule} from './archive.mjs'
 import {openBook} from './safety.mjs'
 import {access} from './access.mjs'
@@ -10,8 +10,8 @@ import {readFileSync} from 'node:fs'
 import {accounts} from './auth.mjs'
 import {execFile} from 'node:child_process'
 import {botAuthorized,draftLines,parseText} from './bot-order.mjs'
-import {extractSyntheticOrder} from './cloud-order.mjs'
-import {extractPrivateOrder} from './private-order.mjs'
+import {extractSyntheticOrder,transcribeCloudImage} from './cloud-order.mjs'
+import {extractPrivateOrder,transcribeTable} from './private-order.mjs'
 process.chdir(import.meta.dirname)
 process.umask(0o077)
 const alarm='安全告警：账套或独立备份异常，已停止写入，请核对备份密钥、路径、完整性及磁盘空间'
@@ -19,6 +19,23 @@ const matchKey=process.env.KF_MATCH_KEY_FILE?readFileSync(process.env.KF_MATCH_K
 const cloudKey=matchKey||process.env.BOT_MODEL_KEY||''
 const cloudOrderEnabled=process.env.CLOUD_ORDER==='1'&&!!cloudKey
 const aiEnabled=enabled||cloudOrderEnabled
+function transcriptionOptions(signal){
+ return {key:cloudKey,signal,request:(url,options)=>cloudRequest(url,options,fetch,'lines')}
+}
+async function readOrder(raw,client,signal){
+ check(typeof raw==='string'&&raw.trim()&&raw.length<=3000&&!raw.includes('待核'),'请核对原文或分段提交')
+ const trusted=trustedText(data,raw,client)
+ if(trusted)return trusted
+ // 明确的货号和数量可直接提供候选。仅有货号时仍需手动选品。
+ const detail=raw.replace(/^(?:货号|商品编码|编号)\s+(?:品名|商品名称|名称)\s+数量(?:\s+单位)?[ \t]*\r?\n/,'')
+ let parsed
+ try{parsed=parseText(detail)}catch{}
+ if(parsed?.length&&parsed.every(item=>item.word.length<=200)){
+  const local=await matchDraft(data,draftLines(data,parsed))
+  if(local.lines.every(line=>line.p||line.sourceCode&&line.word===line.sourceCode))return parsed
+ }
+ return extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey,signal})
+}
 let previewing=false
 const draftKey=process.env.KF_DRAFT_ONLY==='1'&&process.env.KF_KEY_FILE
  ?readFileSync(process.env.KF_KEY_FILE,'utf8').trim():process.env.BOT_KEY
@@ -165,7 +182,11 @@ const handler=async(req,res)=>{
   if(before)return send(receipt(before))
   let raw=b.raw,items=b.items
   const synthetic=process.env.TESTDB===':memory:'&&process.env.BOT_SYNTHETIC_CLOUD==='1'
-  if(b.image){
+  if(b.table){
+   check(cloudOrderEnabled,'请开启云端表格识别')
+   raw=(await transcribeTable(b.table,transcriptionOptions())).text
+   items=await readOrder(raw,b.client)
+  }else if(b.image){
    if(synthetic||cloudOrderEnabled){
     check(typeof b.image==='string'&&b.image.length<=5600000&&b.image.startsWith('/9j/'),'图片无效')
     if(synthetic){
@@ -173,8 +194,8 @@ const handler=async(req,res)=>{
      items=await extractSyntheticOrder(content)
      raw=items.map(x=>[x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
     }else{
-     raw=(await transcribe(b.image)).text
-     items=await extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey})
+     raw=(await transcribeCloudImage(b.image,transcriptionOptions())).text
+     items=await readOrder(raw,b.client)
     }
    }else{
     raw=(await transcribe(b.image)).text
@@ -185,7 +206,7 @@ const handler=async(req,res)=>{
    items=await extractSyntheticOrder(raw)
   }else if(cloudOrderEnabled&&!b.items){
    check(typeof raw==='string'&&raw.trim()&&raw.length<=3000,'订单原文无效')
-   items=trustedText(data,raw,b.client)||await extractPrivateOrder(raw,{request:cloudRequest,key:cloudKey})
+   items=await readOrder(raw,b.client)
   }
   check(!stopped,warning)
   check(permitted(),'机器人账号已停用')
@@ -266,7 +287,9 @@ const handler=async(req,res)=>{
   recognitions.get(taskKey)?.controller.abort()
   return send({stopped:true})
  }
- if(req.url==='/ai'||req.url==='/order-ocr'){
+ const table=req.url==='/order-table'
+ if(req.url==='/ai'||req.url==='/order-ocr'||table){
+  if(table)check(cloudOrderEnabled,'请开启云端表格识别')
   if(req.method==='GET'&&req.url==='/ai')return send({enabled:aiEnabled})
   check(req.method==='POST'&&aiEnabled,'未开启 AI 识别')
   const picture=req.url==='/order-ocr'
@@ -287,7 +310,7 @@ const handler=async(req,res)=>{
    req.setEncoding('utf8')
    for await(const chunk of req){
     body+=chunk
-    check(body.length<=(picture?5600000:8000),picture?'图片过大，请裁剪后重试':'请缩短订单')
+    check(body.length<=(picture?5600000:24000),picture?'图片过大，请裁剪后重试':'请缩短订单')
    }
    controller.signal.throwIfAborted()
    check(auth.read(req)?.id===session.id,'登录已失效')
@@ -295,28 +318,25 @@ const handler=async(req,res)=>{
    let result
    if(cloudOrderEnabled){
     try{
-     if(picture){
-      result=await transcribe(body,controller.signal)
+     const options=transcriptionOptions(controller.signal)
+     if(table){
+      result=await transcribeTable(JSON.parse(body),options)
+     }else if(picture){
+      result=await transcribeCloudImage(body,options)
      }else{
-      const input=JSON.parse(body).input
-      check(typeof input==='string'&&input.trim()&&input.length<=1000,'请输入 1–1000 字的订单')
-      const trusted=trustedText(data,input,JSON.parse(body).client)
-      const exact=trusted?exactOrder(input,snapshot):null
-      if(exact){result={...exact,catalogAI:true}}
-      else{
-       task.stage='正在云端提取清单'
-       const extracted=await extractPrivateOrder(input,{request:cloudRequest,key:cloudKey,signal:controller.signal})
-       task.stage='正在匹配商品目录'
-       const stateSnapshot={...data,p:snapshot}
-       const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey,request:cloudRequest})
-       result={
-        items:matched.lines.map(l=>({
-         word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,
-         ...(l.suggestions?.length>1&&!l.p?{conflict:true,alternative:l.suggestions[1],suggestions:l.suggestions}:{})
-        })),
-        notes:matched.cloud==='已回退本机'?['云端排序超时，已回退本机规则']:[],
-        catalogAI:true,cloudAI:true
-       }
+      const {input,client}=JSON.parse(body)
+      task.stage='正在识别订单明细'
+      const extracted=await readOrder(input,client,controller.signal)
+      task.stage='正在匹配商品目录'
+      const stateSnapshot={...data,p:snapshot}
+      const matched=await matchDraft(stateSnapshot,draftLines(stateSnapshot,extracted),{key:matchKey,request:cloudRequest})
+      result={
+       items:matched.lines.map(l=>({
+        word:l.word,product:l.p||l.suggestions?.[0]||null,side:l.side,q:l.q,unit:l.unit,
+        sourceCode:l.sourceCode,conflict:!l.p,suggestions:l.suggestions
+       })),
+       notes:matched.cloud==='已回退本机'?['云端排序超时，已回退本机规则']:[],
+       catalogAI:true,cloudAI:true
       }
      }
     }catch(e){

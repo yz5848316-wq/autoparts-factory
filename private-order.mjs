@@ -1,5 +1,5 @@
 // 只允许公开配件词、操作词、数量和标点进入云端，其余内容在本机映射。
-import {extractCloudOrder} from './cloud-order.mjs'
+import {extractCloudOrder,orderTableCells} from './cloud-order.mjs'
 const words=[
  '日间行车灯','水箱框架','前大灯总成','后视镜','倒车镜','前保险杠','后保险杠','保险杠',
  '大灯总成','尾灯总成','日行灯','雾灯','大灯','尾灯','中网','格栅','翼子板','叶子板',
@@ -7,7 +7,7 @@ const words=[
  '不带纸箱','带纸箱','高光黑','高配','低配','上体','下体','支架','盖板','堵盖','灯框',
  '饰条','亮条','外壳','加强件','总成','左','右','左右各','各','前','后','改成','改为','改到',
  '不要了','取消','不用了','不要','延后','待核','数量','货号','品名','车型','单位',
- '麻烦','帮我','再来','拿','发','来','要','件','个','只','套','块','根','片','条','盏','对','线'
+ '商品名称','商品编码','名称','编号','备注','规格','订货数量','单价','金额','合计','麻烦','帮我','再来','拿','发','来','要','件','个','只','套','块','根','片','条','盏','对','线'
 ].sort((a,b)=>b.length-a.length)
 const units='件个只套块根片条盏对线'
 const punctuation=/[\s，,。；;、\/×*：:（）()\-]/
@@ -54,4 +54,15 @@ export async function extractPrivateOrder(raw,options={}){
  const masked=redactOrderText(separated)
  const items=await extractCloudOrder('以下 【X数字】为本机隐藏字段，每行独立商品，严格原样保留商品货号、车型及品名中的全部占位符，不得省略。忽略单独的联系信息占位符。\n'+masked.text,options)
  return items.map(x=>({...x,word:masked.restore(x.word)}))
+}
+
+export async function transcribeTable(rows,options){
+ if(!Array.isArray(rows)||!rows.length||rows.some(row=>!Array.isArray(row)||!row.length||
+  row.length>256||row.some(cell=>typeof cell!=='string'||/[\r\n\t]/.test(cell))||!row.some(cell=>cell.trim()))||
+  rows.map(row=>row.join(' ')).join('\n').length>3000)throw Error('表格无效或过长，请分段导入')
+ // 统一分配占位符，避免不同商品的货号都映射为同一编号。
+ const masked=redactOrderText(rows.map(row=>row.join('\t')).join('\n')).text
+  .split('\n').map(row=>row.split('\t'))
+ const lines=await orderTableCells(masked,options)
+ return {text:lines.map((line,i)=>line.map(n=>rows[i][n-1]).join(' ')).join('\n')}
 }

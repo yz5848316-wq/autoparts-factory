@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
@@ -168,9 +169,21 @@ test('云端整单提取、看图转写及微信客服口语透传（模拟请�
  assert.equal(drafts[0].cloud,true)
  assert.equal(drafts[0].raw,'合成前杠 2件改成3件')
 })
-test('CLOUD_ORDER 开启后网页端 /ai 可独立启用并支持完整品名本地秒匹配',{timeout:30000},async t=>{
+test('CLOUD_ORDER 微信与网页图片表格共用本地识别，改量请求云端',{timeout:30000},async t=>{
  const port=39000+process.pid%5000,url='http://127.0.0.1:'+port
- const child=spawn(process.execPath,['server.mjs','--setup'],{env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',CLOUD_ORDER:'1',BOT_MODEL_KEY:'synthetic-cloud-key'}})
+ const botKey=crypto.randomBytes(32).toString('hex')
+ const mock=`globalThis.fetch=async(url,opt)=>{
+  const content=JSON.parse(opt.body).messages[1].content
+  let result
+  if(Array.isArray(content))result={lines:['A0001 合成前杠 2件']}
+  else if(content.startsWith('[['))result={lines:[[2,1,3],[2,1,3]]}
+  else if(content.includes('改成'))result={items:[{word:'【X1】 【X2】前杠',q:3,unit:'件',side:''}]}
+  else return new Response('',{status:400})
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }`
+ const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(mock),'server.mjs','--setup'],{
+  env:{...process.env,LOCAL:'1',PORT:String(port),TESTDB:':memory:',LOCAL_AI:'0',CLOUD_ORDER:'1',BOT_MODEL_KEY:'synthetic-cloud-key',
+   BOT_KEY:botKey,KF_DRAFT_ONLY:'1',BOT_OWNER:'',KF_MATCH_KEY_FILE:'',BOT_SYNTHETIC_CLOUD:'0'}})
  t.after(()=>child.kill())
  await once(child.stdout,'data')
  const password=crypto.randomUUID()
@@ -187,10 +200,30 @@ test('CLOUD_ORDER 开启后网页端 /ai 可独立启用并支持完整品名本
  await auth('login',{name:'合成管理',password})
  await auth('status')
  const data=await api()
- await api('catalog',{type:'p',rev:data.rev,name:'合成前杠',price:3})
+ await api('catalog',{type:'p',rev:data.rev,name:'合成前杠',code:'A0001',price:3})
  const statusRes=await (await fetch(url+'/ai',{headers:{cookie,'x-key':session}})).json()
  assert.equal(statusRes.enabled,true)
- // 未经重复确认的订单须走云端，测试环境不发送真实请求。
+ const post=async(path,body)=>(await fetch(url+path,{method:'POST',headers:{cookie,'x-key':session},body})).json()
+ const sheet=await post('/order-table',JSON.stringify([['品名','货号','数量'],['合成前杠','A0001','2']]))
+ assert.equal(sheet.text,'货号 品名 数量\nA0001 合成前杠 2')
+ const photo=await post('/order-ocr','/9j/2Q==')
+ assert.equal(photo.text,'A0001 合成前杠 2件')
+ for(const input of [sheet.text,photo.text]){
+  const result=await post('/ai',JSON.stringify({input}))
+  assert.equal(result.items[0].product,(await api()).p[0].id)
+  assert.equal(result.items[0].conflict,false)
+ }
+ const only=await post('/ai',JSON.stringify({input:'A0001 2件'}))
+ assert.equal(only.items[0].conflict,true)
+ assert.equal(only.items[0].product,(await api()).p[0].id)
+ const changed=await post('/ai',JSON.stringify({input:'A0001 合成前杠 2件 改成3件'}))
+ assert.equal(changed.items[0].q,3)
+ const create=localDraftClient(url,botKey)
+ for(const payload of [{image:'/9j/2Q=='},{table:[['品名','货号','数量'],['合成前杠','A0001','2']]}]){
+  const receipt=await create({id:crypto.randomBytes(32).toString('hex'),...payload})
+  assert.equal(receipt.unmatched,0)
+  assert.equal(receipt.count,1)
+ }
 })
 test('纸箱和左右规格按原顺序拆分数量',()=>{
  assert.deepEqual(parseText('U5水箱框架 带纸箱/不带纸箱 80/70件').map(x=>[x.word,x.q]),[['U5水箱框架 带纸箱',80],['U5水箱框架 不带纸箱',70]])
@@ -245,4 +278,33 @@ test('长清单网页预览与微信草稿联调（可选真实云端，隔离�
  assert.equal(replies.length,1)
  assert.equal(state.replyCount,1)
  assert.equal(state.replies.length,0)
+})
+
+test('微信表格保留货号、空列和备注，转写仅允许逐行无损排列',async()=>{
+ const {transcribeTable}=await import('./private-order.mjs')
+ const {cloudRequest}=await import('./reliability.mjs')
+ const rows=[['品名','货号','','数量','备注'],['前杠','00031','','2','改成3件']]
+ assert.deepEqual(parseWorkbook(Buffer.from('货号,品名,数量\n00031,前杠,2'),true,'清单.csv'),
+  [['货号','品名','数量'],['00031','前杠','2']])
+ const bytes=workbook(rows)
+ const drafts=[]
+ await processKfMessage({origin:3,open_kfid:'kf',external_userid:'u',send_time:200,msgid:'table',msgtype:'file',file:{media_id:'file'}},{
+  account:'kf',allowed:new Set(['u']),notBefore:100,cloudText:true,
+  api:{download:async()=>({filename:'order.xlsx',bytes}),reply:async()=>{}},
+  createDraft:async payload=>{drafts.push(payload);return {orderId:1,count:1,unmatched:0}}
+ })
+ assert.deepEqual(drafts[0].table,rows)
+ let lines=[[2,1,4,5],[2,1,4,5]]
+ const mock=async(url,opt)=>{
+  assert(!opt.body.includes('00031'))
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({lines})}}]})
+ }
+ const options={key:'synthetic',request:(url,opt)=>cloudRequest(url,opt,mock,'lines')}
+ assert.equal((await transcribeTable(rows,options)).text,'货号 品名 数量 备注\n00031 前杠 2 改成3件')
+ lines.pop()
+ await assert.rejects(transcribeTable(rows,options),/行数/)
+ lines.push([2,1,4,4])
+ await assert.rejects(transcribeTable(rows,options),/不完整/)
+ lines[1]=[1,2,4,6]
+ await assert.rejects(transcribeTable(rows,options),/不完整/)
 })

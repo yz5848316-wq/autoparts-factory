@@ -1,5 +1,9 @@
 # Mac 试用与联想迁移手册
 
+## 2026-12-27 · 统一订单转写和选品（未发布）
+
+启用云端流程需 CLOUD_ORDER=1 和原有模型凭证。微信接收端需 cloudText=true（独立进程 KF_CLOUD_TEXT=1）。网站与微信接收端应同时更新。先用合成图片确认配置的 BOT_MODEL 和接口支持 image_url 与 JSON 结果。图片会整张上传，表格发送脱敏单元格。部署前核对原账套、服务和备份，按授权重启后刷新网页。
+
 ## 2026-12-23 · 开单服务稳定性（未发布）
 
 原站启动脚本设置 FACTORY_STATUS_DIR 为原私密运行目录，微信接收脚本调用 receiveLoop，分别写 ai-health.json 和 wechat-health.json。已有 launchd 在用户登录后守护进程。脚本回退时先按授权卸载对应服务，恢复 before-resilience 中原启动脚本并重新加载，保留最新消息游标。重启后核实双入口、账套绑定和同步时间。

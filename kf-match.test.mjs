@@ -81,3 +81,15 @@ test('仅同客户五次人工确认且货号名称一致允许规则直通',asy
  assert.equal(trustedText(d,raw+' / 3件','client'),null)
  assert.equal(trustedText(d,raw,''),null)
 })
+
+test('文字货号优先，单独货号和品名冲突只推荐，一致时预选',async()=>{
+ const d=book()
+ const items=['D23456','D23456 U5PLUS日行灯','D23456 U5PLUS水箱框架','A12346 U5 Plus 前保险杠左支架'].map(word=>({word,q:2}))
+ const {lines}=await matchDraft(d,draftLines(d,items))
+ for(const i of [0,2]){
+  assert.equal(lines[i].p,undefined)
+  assert.equal(lines[i].suggestions[0],'private-d')
+ }
+ assert.equal(lines[1].p,'private-d')
+ assert.equal(lines[3].p,'private-a')
+})

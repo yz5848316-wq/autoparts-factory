@@ -206,3 +206,26 @@ learning.orderHistory=function(d,order){
   return {p:s.p,n:s.n,label:exact?.n?s.status:'历史叫法相同，核对单位'}
  })
 }
+
+// 微信与网页使用相同的单元格显示值，保留空列、货号前导零和备注。
+learning.orderRows=function(ws,xlsx){
+ if(!ws?.['!ref'])throw Error('工作表为空')
+ const range=xlsx.utils.decode_range(ws['!fullref']||ws['!ref'])
+ if(range.e.r>=5100||range.e.c>=256)throw Error('工作表范围过大')
+ const rows=[]
+ let size=0
+ for(let r=range.s.r;r<=range.e.r;r++){
+  const row=[]
+  for(let c=range.s.c;c<=range.e.c;c++){
+   const cell=ws[xlsx.utils.encode_cell({r,c})]
+   if(cell?.t==='e'||(cell?.f||cell?.F)&&cell.v==null)throw Error('请核对公式和错误单元格')
+   row.push(xlsx.utils.format_cell(cell).replace(/[\r\n\t]+/g,' ').trim())
+  }
+  if(!row.some(Boolean))continue
+  size+=row.join(' ').length+1
+  if(size>3001)throw Error('订单过长，请分段导入')
+  rows.push(row)
+ }
+ if(!rows.length)throw Error('工作表为空')
+ return rows
+}

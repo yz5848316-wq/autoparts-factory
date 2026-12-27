@@ -67,10 +67,11 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
   delete l.suggestions
   delete l.recommendation
   const a=describe(l.word)
-  if(a.ambiguous||l.side&&a.side&&l.side!==a.side)return l
+  const ambiguous=a.ambiguous||l.side&&a.side&&l.side!==a.side
   const side=l.side||a.side
   const coded=l.sourceCode?products.filter(o=>learning.matchesCode(o.x.code,l.sourceCode)):[]
-  const options=candidates(a,products,side)
+  const options=ambiguous?[]:candidates(a,products,side)
+  if(ambiguous&&!coded.length)return l
   const same=coded.length===1&&options.find(o=>o.x.id===coded[0].x.id)
   if(coded.length&&(!same||!same.exact)){
    l.suggestions=[...new Set([...coded.filter(o=>o.x.price!=null).map(o=>o.x.id),...options.map(o=>o.x.id)])].slice(0,5)
@@ -91,10 +92,12 @@ export async function matchDraft(data,lines,{key,request=fetch}={}){
    (same||!l.sourceCode&&options.filter(o=>o.exact).length===1)&&
    (pair?!!side:!top.b.side&&(!side||same&&!l.side))
   if(certain){
+   delete l.conflict
    const x=top.x
    Object.assign(l,{p:x.id,name:x.name,cat:x.cat,price:x.price,code:x.code||'',side:pair?side:'',directionNote:pair?'':side,recommendation:same?'货号与品名一致':'规格一致'})
    return l
   }
+  if(same)l.conflict=true
   const shortlist=options.slice(0,5)
   l.suggestions=shortlist.map(o=>o.x.id)
   l.recommendation=l.sourceCode&&!same?'核对外部货号':top.fit===1?'核对共用车型':side?'核对方向及配置':'核对配置'

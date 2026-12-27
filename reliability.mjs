@@ -24,7 +24,7 @@ function record(problem){
  try{publish(directory,'ai-health',ai)}catch{console.warn('识别状态保存失败')}
  if(ai.errors===3)execFile('/usr/bin/osascript',['-e','display notification "连续三次云端请求失败，请检查运行状态" with title "工厂开单"'],()=>{})
 }
-export async function cloudRequest(url,options,request=fetch){
+export async function cloudRequest(url,options,request=fetch,field='items'){
  const signal=options.signal
  for(let attempt=0;;attempt++){
   signal?.throwIfAborted()
@@ -38,7 +38,7 @@ export async function cloudRequest(url,options,request=fetch){
    }
    const result=await response.json()
    const choice=result.choices?.[0]
-   if(choice?.finish_reason!=='stop'||!Array.isArray(JSON.parse(choice.message.content)?.items))throw Error('返回异常')
+   if(choice?.finish_reason!=='stop'||!Array.isArray(JSON.parse(choice.message.content)?.[field]))throw Error('返回异常')
    record('')
    return {ok:true,json:async()=>result}
   }catch(error){

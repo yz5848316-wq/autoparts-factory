@@ -109,8 +109,11 @@ export async function processKfMessage(message,{account,allowed,notBefore,api,cr
   if(/\.(jpe?g|png)$/i.test(filename))payload=await imagePayload(bytes)
   else{
    fail(/\.(xlsx|xls|csv)$/i.test(filename),'仅处理 Excel 或 CSV')
-   const items=parseWorkbook(bytes)
-   payload={items,raw:items.map(x=>[x.code,x.name||x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')}
+   if(cloudText)payload={table:parseWorkbook(bytes,true,filename)}
+   else{
+    const items=parseWorkbook(bytes,false,filename)
+    payload={items,raw:items.map(x=>[x.code,x.name||x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')}
+   }
   }
  }else return
  const draft=await createDraft({id,...payload})

@@ -33,12 +33,19 @@ export function parseText(raw){
   return {word:m[1].trim(),q:+m[2],unit:m[3],side:''}
  })
 }
-export function parseWorkbook(buffer){
+export function parseWorkbook(buffer,asRows=false,filename=""){
  fail(buffer.length<=12*1024*1024,'表格超过 12 MB')
- const book=XLSX.read(buffer,{type:'buffer',sheetRows:5101})
+ const csv=/\.csv$/i.test(filename)
+ let source=buffer
+ if(csv){
+  source=new TextDecoder().decode(buffer)
+  if(source.includes('�'))source=new TextDecoder('gb18030').decode(buffer)
+ }
+ const book=XLSX.read(source,{type:csv?'string':'buffer',sheetRows:5101,raw:true})
  const sheets=book.SheetNames.filter(name=>book.Sheets[name]?.['!ref'])
  fail(sheets.length===1,'机器人暂支持单个工作表，请拆分后发送')
  const ws=book.Sheets[sheets[0]],range=XLSX.utils.decode_range(ws['!fullref']||ws['!ref'])
+ if(asRows)return learning.orderRows(ws,XLSX)
  fail(range.e.r<5100&&range.e.c<256,'工作表范围过大')
  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:'',blankrows:true})
  const headers=[
@@ -107,7 +114,11 @@ export function draftLines(data,items){
   const identifier=code||(combined?.[1]||word)
   const label=name||(combined?.[2]||'')
   const codeHits=data.p.filter(x=>learning.matchesCode(x.code,identifier))
-  const hits=codeHits.length===1?codeHits.filter(x=>!label||compact(x.name)===compact(label)):
+  if(codeHits.length){
+   line.sourceCode=identifier
+   if(label)line.word=label
+  }
+  const hits=codeHits.length===1?codeHits.filter(x=>label&&compact(x.name)===compact(label)):
    !code&&!codeHits.length?data.p.filter(x=>compact(x.name)===compact(word)):[]
   if(hits.length===1&&hits[0].price!=null){
    const x=hits[0]
