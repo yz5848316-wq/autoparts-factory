@@ -96,5 +96,72 @@ globalThis.orderCheck=(()=>{
   return {rows:result,notes:[...notes],expected,actual,count:comparable?rows.length:null,
    blocked:!lines.length||result.some(row=>row.level==='red')}
  }
+ // 原文定位仅用于展示。引用原始片段，保留全角字符、前导零和改量说明。
+ function sources(raw,lines){
+  const fragments=raw.split(/[，,、。；;\r\n]+(?!\s*(?:改成|改为|改到|改量|不要了|取消|备注[:：]|(?:黑色|白色|银色|灰色|红色|高配|低配|不?带纸箱)\s*(?:$|[，,、。；;\r\n])))/u)
+   .map(part=>part.trim()).filter(Boolean)
+  let heading=''
+  const parts=fragments.map((text,ref)=>{
+   const normalized=text.normalize('NFKC')
+   const match=normalized.match(quantity)
+   const label=compact(match?normalized.slice(0,match.index):text)
+   const split=/左右各|左\s*\/\s*右|右\s*\/\s*左|带纸箱\s*\/|\/\s*不?带纸箱/.test(normalized)
+   const body=compact(text)
+   if(/^(?:\d{2,4}款)?[A-Z]+\d+[A-Z]*(?:高配|低配)?$/.test(body))heading=text
+   return {ref,text,label,body,heading,q:match?Number(match[1]):null,split}
+  })
+  // 同一商品在清单末尾另发改量时，原行和明确指向该商品的更正一起展示。
+  for(const change of parts){
+   const name=change.body.match(/^(.+?)(?:改成|改为|改到|取消|不要了)/)?.[1]
+   if(!name)continue
+   const targets=parts.filter(p=>p.ref<change.ref&&p.label===name)
+   if(targets.length===1)targets[0].text+='\n'+change.text
+  }
+  function quote(part,line){
+   if(!part)return null
+   if(part.heading&&part.text!==part.heading&&compact(line.word).startsWith(compact(part.heading)))
+    return {ref:part.ref,text:part.heading+'\n'+part.text}
+   return {ref:part.ref,text:part.text}
+  }
+  const used=new Set(lines.map(l=>l.sourceRef).filter(Number.isInteger))
+  return lines.map(l=>{
+   if(Number.isInteger(l.sourceRef))return quote(parts[l.sourceRef],l)
+   const word=compact(l.word),code=compact(l.sourceCode)
+   if(!word&&!code)return null
+   const labels=new Set([word])
+   if(l.side){
+    labels.add(word+l.side)
+    labels.add(l.side+word)
+   }
+   const available=parts.filter(p=>!used.has(p.ref)||p.split)
+   let matches=[]
+   if(code){
+    matches=available.filter(p=>compact(p.text.split(/[\s:：]+/)[0])===code||p.label===code+word)
+    const named=matches.filter(p=>labels.has(p.label.slice(code.length)))
+    if(named.length)matches=named
+   }
+   if(!matches.length)matches=available.filter(p=>labels.has(p.label)||labels.has(p.body))
+   if(!matches.length)matches=available.filter(p=>p.heading&&labels.has(compact(p.heading)+p.label))
+   if(!matches.length&&word){
+    const base=word.replace(/(?:不带纸箱|带纸箱|左|右)$/,'')
+    matches=available.filter(p=>{
+     if(p.split&&base&&p.body.includes(base))return true
+     const pos=p.body.indexOf(word)
+     if(pos<0)return false
+     // 仅允许前缀货号或车型，避免将「前杠」误指到「前杠支架」。
+     const before=p.body.slice(0,pos),after=p.body.slice(pos+word.length)
+     if(code&&before&&before!==code)return false
+     return /^[A-Z0-9_./-]*$/.test(before)&&/^(?:$|[×*:\d]|改成|改为|取消|不要)/.test(after)
+    })
+   }
+   const exact=matches.filter(p=>p.q===l.q)
+   if(exact.length)matches=exact
+   if(!matches.length||matches.some(p=>p.text!==matches[0].text))return null
+   const part=matches[0]
+   used.add(part.ref)
+   return quote(part,l)
+  })
+ }
+ inspect.sources=sources
  return inspect
 })()

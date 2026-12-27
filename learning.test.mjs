@@ -341,3 +341,25 @@ test('原文独立核对行数、合计、错位数量、规格、重复与缺�
   assert.equal(audit.expected,null)
  }
 })
+
+test('商品原文保留原始写法，按货号和数量定位，改选、删行和分组不串行',async()=>{
+ await import('./order-check.js')
+ const raw='前杠 2件，Ａ００１  前杠 ２件，黑色\nB002 4件\n前杠 6件'
+ const lines=[{word:'前杠',q:2,sourceCode:'A001'},{word:'B002',q:4},{word:'前杠',q:6},{word:'前杠',q:2}]
+ const refs=orderCheck.sources(raw,lines)
+ assert.deepEqual(refs.map(r=>r.text),['Ａ００１  前杠 ２件，黑色','B002 4件','前杠 6件','前杠 2件'])
+ const edited=[{...lines[2],q:2,sourceRef:refs[2].ref},{...lines[0],p:'other',sourceRef:refs[0].ref}]
+ assert.deepEqual(orderCheck.sources(raw,edited),[refs[2],refs[0]])
+ assert.equal(orderCheck.sources(raw,[{sourceRef:-1,word:'前杠'}])[0],null)
+ assert.equal(orderCheck.sources('前杠支架2件',[{word:'前杠'}])[0],null)
+ assert.equal(orderCheck.sources('前杠2件，前杠3件',[{word:'前杠',q:4}])[0],null)
+})
+test('逐条原文可追溯车型、拆分、备注和明确改量',async()=>{
+ await import('./order-check.js')
+ const source=(raw,words)=>orderCheck.sources(raw,words.map(word=>({word}))).map(r=>r?.text)
+ const split='U5PLUS水箱框架 带纸箱/不带纸箱 80/70件'
+ assert.deepEqual(source(split,['U5PLUS水箱框架 带纸箱','U5PLUS水箱框架 不带纸箱']),[split,split])
+ assert.deepEqual(source('U5PLUS\n前杠 3件\n中网 4件',['U5PLUS中网','U5PLUS前杠']),['U5PLUS\n中网 4件','U5PLUS\n前杠 3件'])
+ assert.deepEqual(source('后杠 2件，改成 5件，前杠 3件',['后杠']),['后杠 2件，改成 5件'])
+ assert.deepEqual(source('前杠 2件，后杠 2件，前杠改为3件',['前杠']),['前杠 2件\n前杠改为3件'])
+})

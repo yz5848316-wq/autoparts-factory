@@ -79,6 +79,10 @@ function hasRecognition(order){
 }
 function newDraft(d,{role,client='',raw,nick='',lines}){
  const order={owner:role,id:(d.o[0]?.id||0)+1,client,raw,nick,lines,status:0,v:1,time:Date.now(),role}
+ if(lines.some(line=>line.ai)&&lines.some(line=>line.sourceRef==null)){
+  const sources=orderCheck.sources(raw,lines)
+  lines.forEach((line,i)=>line.sourceRef=sources[i]?.ref??-1)
+ }
  d.o.unshift(order)
  return order
 }

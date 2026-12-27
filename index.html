@@ -193,6 +193,11 @@ button.productPhoto{position:relative;display:block;flex:none;width:84px;height:
 .auditMark.green{background:#def5e9;color:#105c40}
 .auditMark.yellow{background:#fff0c4;color:#7e4802}
 .auditMark.red{background:#ffe1dc;color:#952c23}
+.lineQuote{display:flex;align-items:baseline;gap:10px;margin:4px 0 7px;padding:8px 11px;border-left:3px solid #7798ca;background:#f1f6fc;border-radius:0 7px 7px 0;color:#19385f}
+.lineQuote span{flex:none;color:#47678f;font-size:13px;font-weight:600}
+.lineQuote strong{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.lineQuote.uncertain{background:#fff8e7;border-color:#d49822}
+.lineQuote.uncertain span{color:#805506}
 .orderSource{white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto}
 </style>
 <script src="/learning.js"></script>
@@ -1397,13 +1402,19 @@ function auditSummary(audit){
  return '<div class="orderAudit noprint">'+badges+'<div>原文 '+measure(audit.count,audit.expected)+'　当前 '+measure(audit.rows.length,audit.actual)+'</div>'+
   (audit.notes.length?'<ul>'+audit.notes.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':'')+'</div>'
 }
+function lineQuote(source,line,raw){
+ if(source)return '<div class="lineQuote noprint"><span>原文</span><strong>'+esc(source.text)+'</strong></div>'
+ if(line.manualAddition)return '<small>手动添加</small>'
+ return '<details class="noprint"><summary>原文待定位 · 查看整单</summary><div class="orderSource">'+esc(raw)+'</div></details>'+
+  '<div class="lineQuote uncertain noprint"><span>识别词</span><strong>'+esc(line.word)+'</strong></div>'
+}
 function previewLine(row,items){
  const [item,side,qty,unit]=row.querySelectorAll('select,input')
  const original=items[Number(row.dataset.index)]
  const x=prod(item.value)
  const proposed=original.product||original.candidates?.[0]?.x.id
  const line={ai:true,word:original.word,q:Number(qty.value),side:x&&divided(x)?side.value:'',unit:unit.value.trim(),
-  sourceCode:original.sourceCode,recommendation:original.recommendation,proposed}
+  sourceRef:original.sourceRef,sourceCode:original.sourceCode,recommendation:original.recommendation,proposed}
  if(x)selectPart(line,x)
  return line
 }
@@ -1428,6 +1439,8 @@ async function previewAI(button){
  const {items,error}=result
  if(!panel.isConnected||panel.dataset.stale)return
  if(error||!items?.length){panel.textContent=error||result.notes?.join(' · ')||'未识别到有效配件，请修改原文或使用规则识别';return}
+ const sources=orderCheck.sources(raw,items)
+ items.forEach((item,i)=>item.sourceRef=sources[i]?.ref??-1)
  const previewRev=d.rev
  const purchases=learning.history(d,previewClient)
  const form=document.createElement('form')
@@ -1454,7 +1467,7 @@ async function previewAI(button){
  result.cloudAI&&precise.conflict?'商品待确认，请选择对应商品':result.byCode?precise.reason+(!auto&&precise.candidates?.length?' · 同编号推荐：'+precise.candidates.map(c=>c.x.name).join('、'):''):result.exact?'完整品名匹配，请核对规格和数量':m&&!auto?'学习记录与识别结果需人工核对 · '+m.status:precise.conflict?'两次选品不同，请手动选择。首次：'+(suggested?.name||'未确定')+'，复核：'+(prod(precise.alternative)?.name||'未确定'):result.catalogAI?(auto?'已预选，请核对商品和数量':suggested?(suggested.price===null?'建议商品待补价：':'请核对方向：')+suggested.name:'未确定商品，请手动核对'):auto?'原文与档案唯一匹配，已预选，请核对规格':!candidates.length?'没有匹配项，请改写原文或手动选货':
  candidates[0].x.price===null?'首项待补价，请先核对商品档案':
  candidates.length>1?'有多个候选，请确认具体规格':'请核对车型和规格'
- return `<div class="line" data-index="${index}"><span data-level></span><b>${esc(word)}</b><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
+ return `<div class="line" data-index="${index}">${lineQuote(sources[index],precise,raw)}<span data-level></span><small>${esc(hint)} · ${unit?'核对单位':'请核对缺失单位'}</small>
  <small data-purchase></small><select class="wide" aria-label="核对商品" required><option value="">请选择对应商品</option>${candidates.map(({x})=>`<option value="${esc(x.id)}" ${auto&&x.id===(result.catalogAI?suggested.id:precise.candidates[0].x.id)?'selected':''} ${x.price===null?'disabled':''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select>
  <div class="row"><select aria-label="方向">${['','左','右'].map(v=>`<option value="${v}" ${side===v?'selected':''}>${v||'方向未指定'}</option>`).join('')}</select>
  <input aria-label="数量" type="number" inputmode="numeric" min="1" max="9999" required placeholder="数量" style="width:90px" value="${q||''}">
@@ -1473,7 +1486,7 @@ async function previewAI(button){
  select.onchange=()=>{
  syncPreviewSide(row)
  const x=prod(select.value)
- row.querySelector('[data-purchase]').textContent=x?learning.evidence(row.querySelector('b').textContent,x,purchases.get(x.id)).label:''
+ row.querySelector('[data-purchase]').textContent=x?learning.evidence(items[Number(row.dataset.index)].word,x,purchases.get(x.id)).label:''
  }
  select.onchange()
  }
@@ -1729,12 +1742,13 @@ function detail(){
  const historyRows=kf?learning.orderHistory(d,ord()):[]
  const preview=kf&&kfPreview?.id===current&&kfPreview.v===ord().v?kfPreview:null
  const o=ord(),audit=draftAudit(o),editing=mine()&&!o.status,ready=o.lines.every(l=>l.p),l=lock()
+ const sources=audit?orderCheck.sources(o.raw,o.lines):[]
  app.innerHTML='<div class="row"><h1 class="space">'+['订单草稿','打印预览','已标记打印'][o.status]+' #'+current+'</h1>'+btn('返回订单',"go('订单')")+'</div><section>'+
  (o.status?'<h2>试用销售单 · '+esc(client(o.client))+'</h2><small>'+new Date(o.issued||o.time).toLocaleString()+'</small>':
  '<div class="row"><b class="space">'+(editing?'正在编辑 · 自动保存':l?l.role+' 正在编辑 · 只读':'可接手')+'</b>'+(editing?btn(l.ask?l.ask+' 申请接手 · 交出':'交出编辑权',"control('release')"):l?btn('申请接手',"control('ask')"):btn('开始编辑',"control('lock')"))+'</div><p>客户 '+(editing?'<select onchange="changeCustomer(this.value)">'+options(o.client)+'</select>':esc(client(o.client)))+'</p>')+
  '<div class="note noprint orderSource">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+auditSummary(audit)+
  (kf?'<button id="kfPreview" onclick="previewKf()">智能匹配预览</button><small> 仅提示，按全厂共享规则推荐</small>':'')+
- grouped(o,(x,i)=>'<div class="line">'+(audit?auditBadge(audit.rows[i]):'')+'<small>'+esc(x.word)+'</small>'+(kf?kfHint(x,i,historyRows,preview):'')+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
+ grouped(o,(x,i)=>'<div class="line">'+(audit?lineQuote(sources[i],x,o.raw)+auditBadge(audit.rows[i]):'<small>'+esc(x.word)+'</small>')+(kf?kfHint(x,i,historyRows,preview):'')+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
  (editing?btn('＋ 添加配件','pick('+o.lines.length+')'):'')+'<p class="line row">'+(ready?'合计':'已选小计')+'<span class="space"></span><strong>'+total(o)+'</strong></p>'+
  (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client||audit?.blocked?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
 }
@@ -1750,7 +1764,9 @@ function setLineSide(i,side){const lines=structuredClone(ord().lines);lines[i].s
 function quantity(i,v){const lines=structuredClone(ord().lines);lines[i].q=Number(v);save({lines})}
 function removeLine(i){save({lines:ord().lines.filter((_,j)=>j!==i)})}
 function pick(i){
- modal('<h2>'+esc(ord().lines[i]?.word||'添加配件')+'</h2><input class="wide" id="search" placeholder="商品名或编号" oninput="choices('+i+')"><div id="choices"></div>');choices(i)
+ const o=ord(),line=o.lines[i]
+ const quote=line&&draftAudit(o)?lineQuote(orderCheck.sources(o.raw,o.lines)[i],line,o.raw):''
+ modal('<h2>'+(line?'选择配件':'添加配件')+'</h2>'+(quote||esc(line?.word))+'<input class="wide" id="search" placeholder="商品名或编号" oninput="choices('+i+')"><div id="choices"></div>');choices(i)
 }
 function choices(i){
  const q=$('search').value.trim(),word=ord().lines[i]?.word||''
@@ -1761,7 +1777,7 @@ function choices(i){
  const priority=x=>first.includes(x.id)?first.indexOf(x.id):100
  $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).sort((a,b)=>priority(a)-priority(b)).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>'<div class="pickRow">'+productThumb(x)+btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')+'</div>').join('')||'没有找到配件'
 }
-function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1});if(lines[i].p!==id&&lines[i].side){
+function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1,manualAddition:true,sourceRef:-1});if(lines[i].p!==id&&lines[i].side){
  const paired=divided(prod(id))
  if(!confirm(paired?'更换后保留原方向和单位，请确认适用。':'更换后按商品名称确定规格，不另标左右，请核对单位。'))return
  if(!paired)lines[i].side=''
