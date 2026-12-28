@@ -202,7 +202,7 @@ const handler=async(req,res)=>{
   const synthetic=process.env.TESTDB===':memory:'&&process.env.BOT_SYNTHETIC_CLOUD==='1'
   if(b.table){
    check(cloudOrderEnabled,'请开启云端表格识别')
-   raw=(await transcribeTable(b.table,transcriptionOptions())).text
+   raw=(await transcribeTable(b.table,{...transcriptionOptions(),keepOriginalOrder:true})).text
    items=await readOrder(raw,b.client)
   }else if(b.image){
    if(synthetic||cloudOrderEnabled){

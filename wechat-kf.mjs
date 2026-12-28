@@ -109,7 +109,7 @@ export async function processKfMessage(message,{account,allowed,notBefore,api,cr
   if(/\.(jpe?g|png)$/i.test(filename))payload=await imagePayload(bytes)
   else{
    fail(/\.(xlsx|xls|csv)$/i.test(filename),'仅处理 Excel 或 CSV')
-   if(cloudText)payload={table:parseWorkbook(bytes,true,filename)}
+   if(cloudText)payload=parseWorkbook(bytes,'wechat',filename)
    else{
     const items=parseWorkbook(bytes,false,filename)
     payload={items,raw:items.map(x=>[x.code,x.name||x.word,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')}
@@ -199,11 +199,19 @@ export async function pollDrafts({api,account,allowed,state,save,createDraft,not
   state.received=Math.max(state.received||0,message.send_time*1000)
   let draft
   try{draft=await processKfMessage(message,{account,allowed,notBefore:state.notBefore,api:silent,createDraft,cloudText})}
-  catch{
+  catch(error){
    const attempts=(state.retry?.[id]||0)+1
    state.retry={...state.retry,[id]:attempts}
    if(attempts<3){failed.add(id);return}
-   state.failures=[...(state.failures||[]),{at:Date.now(),kind:message.msgtype,id}].slice(-50)
+   // 只保存固定分类，禁止记录原文、响应或凭据。
+   const reason=[
+    [/表格|工作表|公式|单元格|合计|方向需要|行需要人工/,'sheet'],
+    [/模型|云端|占位符/,'model'],
+    [/原文|清单|明细|分段/,'input'],
+    [/下载|媒体/,'download'],
+    [/网站|机器人/,'site']
+   ].find(([pattern])=>pattern.test(error?.message||''))?.[1]||'other'
+   state.failures=[...(state.failures||[]),{at:Date.now(),kind:message.msgtype,id,reason}].slice(-50)
   }
   if(draft){
    state.replies??=[]
@@ -264,7 +272,7 @@ export async function receiveLoop({folder,loadAllowed,notice,heartbeat,signal,..
   }catch{
    if(++errors===3)notice('微信同步或订单处理连续失败，正在重试')
   }
-  const failures=(state.failures||[]).map(({at,kind})=>({at,kind}))
+  const failures=(state.failures||[]).map(({at,kind,reason})=>({at,kind,reason}))
   publish(folder,'wechat-health',{errors,ok:state.ok,received:state.received,failures,
    pending:Object.keys(state.retry||{}).length,replies:state.replies?.length||0,lastReply:state.lastReply,replyCount:state.replyCount||0})
   if(!signal?.aborted)await delay(retryDelay(errors))

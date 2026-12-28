@@ -1,5 +1,5 @@
 // 只允许公开配件词、操作词、数量和标点进入云端，其余内容在本机映射。
-import {extractCloudOrder,orderTableCells} from './cloud-order.mjs'
+import {extractCloudOrder,orderTableCells,TableOrderError} from './cloud-order.mjs'
 const words=[
  '日间行车灯','水箱框架','前大灯总成','后视镜','倒车镜','前保险杠','后保险杠','保险杠',
  '大灯总成','尾灯总成','日行灯','雾灯','大灯','尾灯','中网','格栅','翼子板','叶子板',
@@ -63,6 +63,12 @@ export async function transcribeTable(rows,options){
  // 统一分配占位符，避免不同商品的货号都映射为同一编号。
  const masked=redactOrderText(rows.map(row=>row.join('\t')).join('\n')).text
   .split('\n').map(row=>row.split('\t'))
- const lines=await orderTableCells(masked,options)
+ let lines
+ try{lines=await orderTableCells(masked,options)}
+ catch(error){
+  // 拒绝使用残缺的排列，微信可用完整原表继续脱敏提取。
+  if(!options?.keepOriginalOrder||!(error instanceof TableOrderError))throw error
+  return {text:rows.map(row=>row.join('\t')).join('\n')}
+ }
  return {text:lines.map((line,i)=>line.map(n=>rows[i][n-1]).join(' ')).join('\n')}
 }

@@ -133,6 +133,9 @@ test('合同总计公式和尾部条款与商品明细分开，禁止跳过不�
   return XLSX.write(wb,{type:'buffer',bookType:'xlsx'})
  }
  assert.deepEqual(parseWorkbook(make()).map(x=>x.q),[2,3])
+ assert.deepEqual(parseWorkbook(make(),'wechat').items.map(x=>x.q),[2,3])
+ assert.throws(()=>parseWorkbook(make(undefined,6),'wechat'),/不符/)
+ assert.throws(()=>parseWorkbook(make(undefined,5,[],true),'wechat'),/公式/)
  assert.throws(()=>parseWorkbook(make('SUM(C3:C4)')))
  assert.throws(()=>parseWorkbook(make(undefined,6)))
  assert.throws(()=>parseWorkbook(make(undefined,5,['丙型','侧杠',1])))
@@ -224,6 +227,26 @@ test('CLOUD_ORDER 微信与网页图片表格共用本地识别，改量请求�
   assert.equal(receipt.unmatched,0)
   assert.equal(receipt.count,1)
  }
+ // 模型只返回两行，不能让它截断或阻塞结构明确的长表。
+ const {pollDrafts,flushKfReplies}=await import('./wechat-kf.mjs')
+ const rows=[['货号','品名','方向','数量','单位'],...Array.from({length:12},(_,i)=>
+  ['00'+(100+i),'合成支架',i%2?'右':'左',i+1,'个']),['合计','','',78,'']]
+ const state={notBefore:0,cursor:''},replies=[]
+ const message={origin:3,open_kfid:'kf',external_userid:'u',send_time:1,msgid:'long-file',msgtype:'file',file:{media_id:'f'}}
+ const client={sync:async()=>({msg_list:[message,message],next_cursor:'end',has_more:0}),
+  download:async()=>({filename:'synthetic.xlsx',bytes:workbook(rows)}),reply:async(...args)=>replies.push(args)}
+ const opts={api:client,account:'kf',allowed:new Set(['u']),state,save:()=>{},notify:()=>{},createDraft:create,cloudText:true}
+ const before=(await api()).o.length
+ await pollDrafts(opts)
+ await flushKfReplies(opts)
+ const orders=(await api()).o
+ assert.equal(orders.length,before+1)
+ assert.equal(orders[0].status,0)
+ assert.deepEqual(orders[0].lines.map(l=>[l.sourceCode,l.side,l.q,l.unit]),rows.slice(1,-1).map(r=>[r[0],r[2],r[3],r[4]]))
+ assert.equal(replies.length,1)
+ assert.match(replies[0][2],/订单已生成/)
+ assert.equal(state.cursor,'end')
+
 })
 test('纸箱和左右规格按原顺序拆分数量',()=>{
  assert.deepEqual(parseText('U5水箱框架 带纸箱/不带纸箱 80/70件').map(x=>[x.word,x.q]),[['U5水箱框架 带纸箱',80],['U5水箱框架 不带纸箱',70]])
@@ -303,6 +326,7 @@ test('微信表格保留货号、空列和备注，转写仅允许逐行无损�
  assert.equal((await transcribeTable(rows,options)).text,'货号 品名 数量 备注\n00031 前杠 2 改成3件')
  lines.pop()
  await assert.rejects(transcribeTable(rows,options),/行数/)
+ assert.equal((await transcribeTable(rows,{...options,keepOriginalOrder:true})).text,rows.map(r=>r.join('\t')).join('\n'))
  lines.push([2,1,4,4])
  await assert.rejects(transcribeTable(rows,options),/不完整/)
  lines[1]=[1,2,4,6]

@@ -45,7 +45,10 @@ export function parseWorkbook(buffer,asRows=false,filename=""){
  const sheets=book.SheetNames.filter(name=>book.Sheets[name]?.['!ref'])
  fail(sheets.length===1,'机器人暂支持单个工作表，请拆分后发送')
  const ws=book.Sheets[sheets[0]],range=XLSX.utils.decode_range(ws['!fullref']||ws['!ref'])
- if(asRows)return learning.orderRows(ws,XLSX)
+ if(asRows===true)return learning.orderRows(ws,XLSX)
+ // 微信结构化表格保留原表校验与公式检查，只有列含义明确才直接取值。
+ const draft=asRows==='wechat'
+ const table=draft?learning.orderRows(ws,XLSX):null
  fail(range.e.r<5100&&range.e.c<256,'工作表范围过大')
  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:'',blankrows:true})
  const headers=[
@@ -58,6 +61,21 @@ export function parseWorkbook(buffer,asRows=false,filename=""){
  ]
  const columns=row=>headers.map(re=>row.findIndex(v=>re.test(compact(v).replace(/\((件|个|套|只|PCS)\)$/,''))))
  const start=rows.findIndex(row=>{const [name,code,q]=columns(row);return q>=0&&(name>=0||code>=0)})
+ if(draft){
+  if(start<0)return {table}
+  const head=rows[start],mapped=columns(head)
+  const extra=/^(序号|行号|单价|金额|总价|备注|说明|NO\.?)$/
+  if(rows.slice(0,start).some(row=>row.filter(Boolean).length>1)||
+     table.some(row=>row.some(v=>/改成|改为|改到|改量|取消|不要|不用|延后|追加|待核|左右各/.test(v))))return {table}
+  for(let c=0;c<head.length;c++){
+   if(mapped.includes(c))continue
+   const title=compact(head[c])
+   if(!extra.test(title)&&title)return {table}
+   if(!title||/^(备注|说明)$/.test(title)){
+    if(rows.slice(start+1).some(row=>compact(row[c])))return {table}
+   }
+  }
+ }
  fail(start>=0,'未找到品名或货号及数量表头，请在网站手工映射')
  const cols=columns(rows[start]),result=[]
  for(let i=start+1;i<rows.length;i++){
@@ -93,12 +111,19 @@ export function parseWorkbook(buffer,asRows=false,filename=""){
    return String(row[c]??'').trim()
   })
   const [name,code,q,model,side,unit]=values
-  if([name,code,row.find(v=>String(v).trim())].some(v=>/^(?:本单|本页|数量|金额)?(?:合计|小计|总计|总金额|总数量)$/.test(compact(v))))continue
+  if(draft&&(/[/／]/.test(q+side)||/^\d+\s*[个件套只块片根对条盏]$/.test(q)))return {table}
+  if(draft&&[name,code,total].some(v=>/^(?:本单|本页|数量|金额)?(?:合计|小计|总计|总金额|总数量|数量合计)$/.test(compact(v))))throw Error('请核对表格汇总行')
+  if(!draft&&[name,code,row.find(v=>String(v).trim())].some(v=>/^(?:本单|本页|数量|金额)?(?:合计|小计|总计|总金额|总数量)$/.test(compact(v))))continue
   fail((name||code)&&quantity.test(q)&&+q>0,'第 '+(i+1)+' 行需要人工核对')
   fail(['','左','右','L','R'].includes(side.toUpperCase()),'第 '+(i+1)+' 行方向需要核对')
   result.push({word:[model,name].filter(Boolean).join(' ')||code,code,name:[model,name].filter(Boolean).join(' '),q:+q,side:side.toUpperCase().replace('L','左').replace('R','右'),unit})
  }
  fail(result.length>0&&result.length<=maxRows,'有效明细须为 1–1000 行')
+ if(draft){
+  const raw=result.map(x=>[x.code,x.name,x.side,x.q,x.unit].filter(Boolean).join(' ')).join('\n')
+  fail(raw.length<=3000,'订单过长，请分段导入')
+  return {items:result,raw}
+ }
  return result
 }
 export function draftLines(data,items){
