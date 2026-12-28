@@ -199,6 +199,109 @@ button.productPhoto{position:relative;display:block;flex:none;width:84px;height:
 .lineQuote.uncertain{background:#fff8e7;border-color:#d49822}
 .lineQuote.uncertain span{color:#805506}
 .orderSource{white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto}
+
+/* 识别订单草稿 */
+#reviewDraft,#reviewStep{--green:#087467;--edge:#dce6e9;overflow-wrap:anywhere}
+#reviewDraft .space,.reviewLayout>*{min-width:0}
+.reviewHead{margin-bottom:12px}.reviewHead h1{margin:0;font-size:22px}.reviewHead small{display:inline}
+#reviewDraft button,#reviewStep button{font-size:14px;padding:8px 12px}
+.reviewBanner{padding:16px 20px;border-radius:15px;background:linear-gradient(115deg,#09493f,#0a7768);color:white}
+.reviewBanner .space{font-size:19px;font-weight:bold}
+.reviewBanner select{padding:4px 8px;color:white;background:#ffffff14;border-color:#ffffff55;font-weight:600;font-size:17px}
+.reviewBanner option{color:#163839;background:white}
+.reviewBanner small{font-weight:400;color:#d4f4eb;font-size:13px;margin-top:4px}
+.matchCount,.matchCount b{display:grid;place-content:center;border-radius:50%;text-align:center}
+.matchCount{padding:4px;background:conic-gradient(#95f3c6 var(--ratio),#ffffff35 0)}
+.matchCount b{background:#086456;min-width:58px;min-height:58px;padding:5px;line-height:1.2}
+.matchCount small{font-size:11px}
+.reviewAccess{margin:8px 0;font-size:13px;color:#50657a}
+#reviewDraft .reviewAccess button{font-size:13px;padding:7px;background:transparent;border:0;color:var(--green)}
+.reviewLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,31%);gap:20px;align-items:start}
+.reviewLayout aside{grid-area:1 / 2;background:white;border:1px solid var(--edge);border-radius:14px;padding:16px;position:sticky;top:12px}
+.reviewLayout summary{cursor:pointer;color:var(--green);font-weight:600}
+#reviewSource .orderSource{margin-top:10px;line-height:1.8}
+.reviewLayout .orderAudit{border:0;background:#f4f7f8;font-size:13px;padding:10px}
+.reviewLayout .orderAudit ul{font-size:13px}
+.reviewTabs{margin:0 0 10px;gap:2px}
+#reviewDraft .reviewTabs button{background:transparent;border:none;color:#516679}
+#reviewDraft .reviewTabs [aria-pressed=true]{background:#dcefe9;color:#08695b}
+#reviewDraft .reviewTabs .link,.reviewSoft,.reviewSoft:hover{color:var(--green)}
+.reviewSoft,.reviewSoft:hover{background:#e6f5f1;border-color:transparent}
+.reviewPrimary,.reviewPrimary:hover{background:var(--green);border-color:transparent;color:white}
+.reviewPrimary:hover{background:#065f54}
+.reviewLine,.reviewMatched{background:white;border:1px solid var(--edge);border-radius:14px;margin-bottom:10px;padding:15px 18px;box-shadow:0 2px 5px #14264205}
+.reviewMatched summary span{float:right;font-size:13px;color:#596b7a}
+.reviewText>.row>b{font-size:17px}
+.reviewText small,.reviewLine .note{font-size:13px}
+.reviewLine .note{margin:6px 0 0;padding:5px 8px;color:#516679;background:#f5f8fa}
+.reviewText .lineQuote{margin:0;border:0;padding:0;background:none;color:#51677b;gap:7px}
+.reviewText .lineQuote span{font-size:12px;color:#627780}
+.reviewText .auditMark{margin:0 0 0 auto;font-size:12px}
+.reviewText>.row:first-child{margin-bottom:6px}
+.needsPart{color:#ad402d}
+.reviewControls{margin-top:12px;gap:8px;font-size:14px}
+.reviewControls b{font-size:16px;min-width:55px!important}
+.reviewControls select,.reviewControls input,#reviewStep select,#reviewStep input{padding:7px}
+.reviewControls .qty,#reviewStep .qty{width:70px;text-align:center}
+#reviewDraft .removeItem{font-size:13px;padding:7px 2px;color:#647486}
+.reviewMatched .reviewLine,.showAll .reviewLine{margin:0;border:0;border-top:1px solid var(--edge);border-radius:0;box-shadow:none;padding:12px 0}
+.reviewMatched[open] summary,.showAll .pickTitle{margin-bottom:12px}
+.showAll{background:white;padding:12px 18px;border:1px solid var(--edge);border-radius:14px}
+#reviewDraft .addPart{border-style:dashed;color:var(--green)}
+#reviewDraft{padding-bottom:96px}
+.reviewBar{position:fixed;z-index:3;bottom:0;left:212px;right:0;padding:10px max(3%,calc((100% - 212px)*.53 - 675px));border-top:1px solid var(--edge);background:white;box-shadow:0 -5px 14px #18395009}
+.reviewBar small{font-size:12px}.reviewBar>div:last-child{text-align:center}
+.reviewBar>div:last-child small{color:#914700}
+.reviewBar strong{font-size:21px}
+#reviewDraft .reviewBar button{padding:11px 16px}
+#reviewStep h2{font-size:18px;margin:0}
+#reviewStep progress{width:100%;height:9px;accent-color:var(--green)}
+#reviewStep .lineQuote{background:#fff5de;border-color:#e8ab4a}
+#stepProduct{font-size:18px;font-weight:bold}
+#stepDirection[hidden]{display:none}
+.reviewWarnings{color:#814400;font-size:13px;margin:4px 0 0;padding-left:18px}
+#stepAmount{margin-left:auto}
+#stepMessage{color:#993e1c}
+#reviewStep #choices{margin:8px 0;max-height:32vh;overflow:auto;overscroll-behavior:contain}
+#reviewStep .choose[aria-pressed=true]{background:#effbf6;border-color:var(--green);color:#076051}
+#reviewStep .choose[aria-pressed=true]:before{content:"✓ 已选　";font-size:13px}
+.stepActions{position:sticky;bottom:0;padding-top:8px;background:white}
+@media(min-width:1330px){
+ .showAll .reviewLine{display:grid;grid-template-columns:1fr 1.12fr;gap:16px;align-items:center}
+ .showAll .reviewControls{margin-top:0}
+}
+@media(max-width:1119px){
+ .reviewLayout{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+ .reviewLayout aside{position:static;padding:10px 13px}
+ .reviewLayout .orderAudit{margin:4px 0 0;background:none;padding:0}
+ .reviewHelp{font-size:12px;margin-top:4px}
+ .reviewLayout aside:has(#reviewSource:not([open])){padding:8px 12px}
+ #reviewSource summary{font-size:14px}
+}
+@media(max-width:900px){
+ body:has(#reviewDraft) nav{height:calc(68px + env(safe-area-inset-bottom))}
+ body:has(#reviewDraft) nav button{padding:6px 0}
+ .reviewBar{left:0;bottom:calc(68px + env(safe-area-inset-bottom));padding:8px 14px}
+ body:has(#reviewDraft) #msg{bottom:calc(160px + env(safe-area-inset-bottom))}
+ #reviewDraft{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media(max-width:620px){
+ .reviewHead{margin-bottom:8px}.reviewHead h1{font-size:19px}
+ .reviewBanner{padding:12px 14px}
+ .reviewAccess{gap:4px;margin:5px 0}
+ .reviewAccess .space{flex-basis:106px}
+ .reviewLine,.reviewMatched,.showAll{padding:13px}
+ .reviewControls{gap:6px}
+ #reviewDraft button{padding:8px 9px;font-size:13px}
+ #reviewDraft .reviewBar button{padding:10px 9px}
+ .reviewBar strong{font-size:18px}
+ .reviewText .space{flex-basis:135px}
+ .reviewText .auditMark{margin:0}
+ .reviewControls .qty{width:61px}
+ .reviewText>.row>b{font-size:16px}
+ .reviewControls b{font-size:14px}
+ .reviewTabs{margin-bottom:8px}
+}
 </style>
 <script src="/learning.js"></script>
 <script src="/order-check.js"></script>
@@ -1735,22 +1838,106 @@ function draftAudit(o){
  if(o.status||!(o.recognized||o.botSource||o.lines.some(l=>l.ai)))return null
  return orderCheck(o.raw,o.lines,d.p,divided)
 }
+// 核对顺序只用于显示，保存、改选、原文定位都用订单原行号。
+let reviewView=null
+function draftReviewIndexes(audit){
+ const indexes=audit.rows.map((_,i)=>i)
+ return ['red','yellow','green'].flatMap(level=>indexes.filter(i=>audit.rows[i].level===level))
+}
+function reviewMode(all){
+ reviewView.all=all
+ detail()
+}
+function reviewDraft(o,audit,editing,access,historyRows,preview){
+ const previous=$('reviewDraft')
+ if(!previous||reviewView?.id!==o.id)reviewView={id:o.id,all:false,expanded:false}
+ const {all,expanded}=reviewView
+ const sources=orderCheck.sources(o.raw,o.lines)
+ const order=draftReviewIndexes(audit)
+ const pending=order.filter(i=>audit.rows[i].level!=='green')
+ const matched=order.slice(pending.length)
+ const percent=Math.round(100*matched.length/(order.length||1))
+ const kf=!!historyRows
+ const draw=(x,i)=>{
+  const product=prod(x.p),row=audit.rows[i]
+  const side=editing&&product&&divided(product)?`<select aria-label="左右方向" onchange="setLineSide(${i},this.value)"><option value="">选方向</option>${reviewSideOptions(x.side)}</select>`:''
+  const label=!product?'选择配件':row.level==='green'?'更换':'核对 / 更换'
+  return `<div class="line reviewLine" data-index="${i}">
+   <div class="reviewText">
+    <div class="row"><div class="space">${lineQuote(sources[i],x,o.raw)}</div>${auditBadge(row)}</div>
+    <div class="row"><b class="space">${product?lineLabel(x):'<span class="needsPart">待选择商品</span>'}</b>${product?stockHint(product):''}</div>
+    ${kf?kfHint(x,i,historyRows,preview):''}
+   </div>
+   <div class="row reviewControls">
+    ${side}<span>${product?money(x.price):'待定'} ×</span>
+    ${editing?`<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="${x.q}" onchange="quantity(${i},this.value)">`:x.q}
+    <b class="space">${product&&x.price!=null?money(x.q*x.price):'—'}</b>
+    ${editing?btn(label,'beginReview('+i+')',row.level==='red'?'reviewPrimary':'reviewSoft'):''}
+    ${editing&&o.lines.length>1?btn('移除','removeLine('+i+')','link removeItem'):''}
+   </div>
+  </div>`
+ }
+ const cards=ids=>ids.map(i=>draw(o.lines[i],i)).join('')
+ const completed=matched.length?`<details class="reviewMatched" ${expanded?'open':''} ontoggle="if(this.isConnected)reviewView.expanded=this.open">
+  <summary>已匹配 ${matched.length} 项　${total({lines:matched.map(i=>o.lines[i])})}<span>${editing?'查看 / 修改':'查看'}</span></summary>
+  ${cards(matched)}</details>`:''
+ const list=all?grouped(o,draw):cards(pending)+completed
+ const originalOpen=previous?$('reviewSource').open:matchMedia('(min-width:1120px)').matches
+ const warnings=audit.notes.filter(note=>note!=='请核对标记行')
+ const clientInput=editing?`<select id="reviewClient" aria-label="客户" onchange="changeCustomer(this.value)">${options(o.client)}</select>`:esc(client(o.client))
+ const canConfirm=!!o.client&&!audit.blocked
+ const missing=!o.client?'请选择客户':audit.blocked?'请先补全红色标记行':''
+ app.innerHTML=`<div id="reviewDraft">
+  <div class="row reviewHead"><h1 class="space">订单草稿 <small>#${o.id}</small></h1>${btn('返回订单',"go('订单')")}</div>
+  <div class="row reviewBanner">
+   <div class="space">${clientInput}<small>${o.botSource?'微信客服':'网站录入'}${o.nick?' · '+esc(o.nick):''}　${o.lines.length} 项${audit.actual==null?'':' · 数量 '+audit.actual}</small></div>
+   <div class="matchCount" style="--ratio:${percent}%"><b>${matched.length} / ${order.length}<small>已匹配</small></b></div>
+  </div>
+  <div class="row reviewAccess">${access}${kf?'<button id="kfPreview" onclick="previewKf()">智能匹配预览</button>':''}</div>
+  <div class="reviewLayout">
+   <aside>
+    <details id="reviewSource" ${originalOpen?'open':''}>
+     <summary>整单原文与核对明细</summary><div class="orderSource">${esc(o.raw)}</div>
+     ${auditSummary({...audit,notes:[]})}
+     <small class="reviewHelp">请核对客户、配件和数量。未写数量时默认 1。${kf?'智能匹配仅提供建议，不会自动改选。':''}</small>
+    </details>
+    ${warnings.length?'<ul class="reviewWarnings">'+warnings.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':''}
+   </aside>
+   <div class="reviewList ${all?'showAll':''}">
+    <div class="row reviewTabs"><button aria-pressed="${!all}" onclick="reviewMode(false)">待处理 ${pending.length}</button>
+    <button aria-pressed="${all}" onclick="reviewMode(true)">整单 ${order.length}</button><span class="space"></span>
+    ${editing&&pending.length?btn('逐项核对 →','beginReview()','link'):''}</div>
+    ${list}
+    ${editing?btn('＋ 添加配件','pick('+o.lines.length+')','wide addPart'):''}
+   </div>
+  </div>
+  <div class="row reviewBar">
+   <div class="space"><small>${o.lines.every(l=>l.p&&l.price!=null)?'合计':'已选小计'}</small><strong>${total(o)}</strong></div>
+   ${editing?`<div><button class="reviewPrimary" ${canConfirm?'':'disabled'} onclick="confirmOrder()">确认整单，发送至待打印</button>${missing?'<small>'+missing+'</small>':''}</div>`:'<small>只读</small>'}
+  </div>
+ </div>`
+}
+function reviewSideOptions(side){
+ return ['左','右'].map(s=>'<option '+(side===s?'selected':'')+'>'+s+'</option>').join('')
+}
+
+
 function detail(){
  const extra=new Set(ord().lines.map(x=>x.cat).filter(c=>c&&!defaults.some(a=>a[0]===c)))
  bins=[...defaults.slice(0,-1),...Array.from(extra,c=>[c,/(?!)/]),defaults.at(-1)]
  const kf=ord().botSource&&!ord().status&&identity?.level==='管理员'
- const historyRows=kf?learning.orderHistory(d,ord()):[]
+ const historyRows=kf?learning.orderHistory(d,ord()):null
  const preview=kf&&kfPreview?.id===current&&kfPreview.v===ord().v?kfPreview:null
  const o=ord(),audit=draftAudit(o),editing=mine()&&!o.status,ready=o.lines.every(l=>l.p),l=lock()
- const sources=audit?orderCheck.sources(o.raw,o.lines):[]
+ const access=o.status?'':'<b class="space">'+(editing?'正在编辑 · 自动保存':l?l.role+' 正在编辑 · 只读':'可接手')+'</b>'+(editing?btn(l.ask?l.ask+' 申请接手 · 交出':'交出编辑权',"control('release')"):l?btn('申请接手',"control('ask')"):btn('开始编辑',"control('lock')"))
+ if(audit)return reviewDraft(o,audit,editing,access,historyRows,preview)
  app.innerHTML='<div class="row"><h1 class="space">'+['订单草稿','打印预览','已标记打印'][o.status]+' #'+current+'</h1>'+btn('返回订单',"go('订单')")+'</div><section>'+
  (o.status?'<h2>试用销售单 · '+esc(client(o.client))+'</h2><small>'+new Date(o.issued||o.time).toLocaleString()+'</small>':
- '<div class="row"><b class="space">'+(editing?'正在编辑 · 自动保存':l?l.role+' 正在编辑 · 只读':'可接手')+'</b>'+(editing?btn(l.ask?l.ask+' 申请接手 · 交出':'交出编辑权',"control('release')"):l?btn('申请接手',"control('ask')"):btn('开始编辑',"control('lock')"))+'</div><p>客户 '+(editing?'<select onchange="changeCustomer(this.value)">'+options(o.client)+'</select>':esc(client(o.client)))+'</p>')+
- '<div class="note noprint orderSource">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+auditSummary(audit)+
- (kf?'<button id="kfPreview" onclick="previewKf()">智能匹配预览</button><small> 仅提示，按全厂共享规则推荐</small>':'')+
- grouped(o,(x,i)=>'<div class="line">'+(audit?lineQuote(sources[i],x,o.raw)+auditBadge(audit.rows[i]):'<small>'+esc(x.word)+'</small>')+(kf?kfHint(x,i,historyRows,preview):'')+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
+ '<div class="row">'+access+'</div><p>客户 '+(editing?'<select onchange="changeCustomer(this.value)">'+options(o.client)+'</select>':esc(client(o.client)))+'</p>')+
+ '<div class="note noprint orderSource">'+esc(o.nick?o.nick+' · ':'')+esc(o.raw)+'</div>'+
+ grouped(o,(x,i)=>'<div class="line"><small>'+esc(x.word)+'</small>'+'<div class="row"><b class="space">'+(x.p?lineLabel(x):'<span class="tag warn">待核实型号</span>')+'</b>'+(!o.status&&x.p?stockHint(prod(x.p)):'')+(editing&&x.p&&divided(prod(x.p))?'<select onchange="setLineSide('+i+',this.value)"><option value="">请选择方向</option>'+['左','右'].map(s=>'<option '+(x.side===s?'selected':'')+'>'+s+'</option>').join('')+'</select>':'')+(editing?btn(x.p?'更换':'选择配件','pick('+i+')',x.p?'':'sel'):'')+'</div><div class="row">'+(x.p?money(x.price):'单价待定')+' × '+(editing?'<input aria-label="数量" class="qty" type="number" min="1" max="9999" value="'+x.q+'" onchange="quantity('+i+',this.value)">':x.q)+'<span class="space"></span><b>'+(x.p?money(x.q*x.price):'—')+'</b>'+(editing&&o.lines.length>1?btn('移除','removeLine('+i+')'):'')+'</div></div>')+
  (editing?btn('＋ 添加配件','pick('+o.lines.length+')'):'')+'<p class="line row">'+(ready?'合计':'已选小计')+'<span class="space"></span><strong>'+total(o)+'</strong></p>'+
- (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client||audit?.blocked?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
+ (editing?'<small>请核对客户、配件和数量。未写数量时默认 1。</small><button class="wide blue" '+(!ready||!o.client?'disabled':'')+' onclick="confirmOrder()">确认整单，发送至待打印</button>':o.status?paperActions(o):'')+'</section>'
 }
 async function control(op){if(await api(op)){last=Date.now();render();if(op==='ask')toast('已请求编辑权，交接后点击开始编辑')}}
 function changeCustomer(client){
@@ -1758,11 +1945,98 @@ function changeCustomer(client){
 }
 async function save(change){
  if(!mine())return toast('请重新获取编辑权')
- if(await api('save',{lines:ord().lines,client:ord().client,...change})){last=Date.now();render()}else render()
+ const ok=await api('save',{lines:ord().lines,client:ord().client,...change})
+ if(ok)last=Date.now()
+ render()
+ return ok
 }
 function setLineSide(i,side){const lines=structuredClone(ord().lines);lines[i].side=side;save({lines})}
 function quantity(i,v){const lines=structuredClone(ord().lines);lines[i].q=Number(v);save({lines})}
 function removeLine(i){save({lines:ord().lines.filter((_,j)=>j!==i)})}
+// 逐项核对时固定本次队列，避免保存后重新排序跳过下一项。
+let reviewStep=null
+function beginReview(i){
+ const o=ord(),audit=draftAudit(o)
+ if(!mine()||!audit)return
+ const ids=i==null?draftReviewIndexes(audit).filter(j=>audit.rows[j].level!=='green'):[i]
+ if(!ids.length)return
+ reviewStep={id:o.id,v:o.v,ids,pos:0}
+ showReviewStep()
+}
+function reviewCurrent(){
+ if(reviewStep?.id===current&&ord()?.v===reviewStep.v&&mine())return true
+ closeBox();render();toast('订单或编辑权已变化，请重新核对')
+ return false
+}
+function showReviewStep(){
+ if(!reviewCurrent())return
+ const {ids,pos}=reviewStep,o=ord(),i=ids[pos],line=o.lines[i]
+ const row=draftAudit(o).rows[i]
+ const source=orderCheck.sources(o.raw,o.lines)[i]
+ const more=pos+1<ids.length
+ modal(`<div id="reviewStep">
+  <div class="row"><h2 class="space">逐项核对　${pos+1} / ${ids.length}</h2>${auditBadge(row)}</div>
+  <progress value="${pos+1}" max="${ids.length}" aria-label="核对进度"></progress>
+  ${lineQuote(source,line,o.raw)}
+  <div id="stepProduct"></div>
+  <div class="row stepFields">
+   <label id="stepDirection">方向 <select id="stepSide"><option value="">请选择</option>${reviewSideOptions(line.side)}</select></label>
+   <label>数量 <input class="qty" type="number" min="1" max="9999" id="stepQty" value="${line.q}" oninput="stepAmount()"></label>
+   <b id="stepAmount"></b>
+  </div>
+  <input class="wide" id="search" aria-label="搜索商品" placeholder="搜索商品名或编号" oninput="choices(${i})">
+  <div id="choices"></div>
+  <small role="status" id="stepMessage"></small>
+  <div class="row stepActions">
+   ${pos?btn('上一项','moveReview(-1)'):''}
+   ${btn('跳过','moveReview(1)','link')}
+   ${btn(more?'保存并继续':'保存此项','saveReviewStep()','reviewPrimary space')}
+  </div>
+ </div>`)
+ choices(i)
+ stepProduct(line.p)
+ box.scrollTop=0
+}
+function moveReview(delta){
+ if(reviewStep.saving||!reviewCurrent())return
+ reviewStep.pos+=delta
+ if(reviewStep.pos>=reviewStep.ids.length){closeBox();return}
+ showReviewStep()
+}
+function stepProduct(id){
+ const x=prod(id)
+ reviewStep.p=id
+ $('stepProduct').textContent=x?x.name+(x.code?' · '+x.code:''):'请选择配件'
+ $('stepDirection').hidden=!x||!divided(x)
+ $('stepMessage').textContent=x&&x.price==null?'请先在商品档案补售价':''
+ for(const el of $('choices').querySelectorAll('button.choose'))el.setAttribute('aria-pressed',el.dataset.product===id)
+ stepAmount()
+}
+function stepAmount(){
+ const x=prod(reviewStep.p),q=$('stepQty')
+ $('stepAmount').textContent=x?.price!=null&&q.value&&q.validity.valid?'小计 '+money(x.price*q.valueAsNumber):''
+}
+async function saveReviewStep(){
+ if(reviewStep.saving||!reviewCurrent())return
+ const step=reviewStep,i=step.ids[step.pos],x=prod(step.p),qty=$('stepQty')
+ const message=$('stepMessage')
+ if(!x||x.price==null){message.textContent=x?'请先在商品档案补售价':'请选择配件';return}
+ if(!qty.value||!qty.validity.valid){message.textContent='请填写 1 到 9999 的整数数量';return}
+ if(divided(x)&&!$('stepSide').value){message.textContent='请选择左右方向';return}
+ const lines=structuredClone(ord().lines)
+ lines[i].q=qty.valueAsNumber
+ if(!replacePart(lines[i],x))return
+ if(divided(x))lines[i].side=$('stepSide').value
+ step.saving=true
+ message.textContent='保存中…'
+ const ok=await save({lines})
+ step.saving=false
+ if(!box.open||!message.isConnected||step!==reviewStep)return
+ if(!ok){message.textContent=$('msg').textContent||'保存失败，请重试';return}
+ step.v=ord().v
+ moveReview(1)
+}
+
 function pick(i){
  const o=ord(),line=o.lines[i]
  const quote=line&&draftAudit(o)?lineQuote(orderCheck.sources(o.raw,o.lines)[i],line,o.raw):''
@@ -1775,17 +2049,40 @@ function choices(i){
  const h=!q&&line&&o.botSource&&!clerk?learning.orderHistory(d,o)[i]:null
  const first=!q?[suggestion?.p,...(suggestion?.suggestions||[]),h?.p].filter(Boolean):[]
  const priority=x=>first.includes(x.id)?first.indexOf(x.id):100
- $('choices').innerHTML=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).sort((a,b)=>priority(a)-priority(b)).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30).map(x=>'<div class="pickRow">'+productThumb(x)+btn(esc(x.name)+'<small>'+(x.prior?x.prior+' · ':'' )+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>',"choose("+i+",'"+x.id+"')",'choose')+'</div>').join('')||'没有找到配件'
+ const matches=rank(q||word,ord().client,!q&&word?learning.lookup(d,ord().client,ord().raw,ord().lines[i]):null).sort((a,b)=>priority(a)-priority(b)).filter(x=>!q||x.name.includes(q)||(x.alias||'').includes(q)||(x.code||'').toLowerCase().includes(q.toLowerCase())||x.score>=q.length).slice(0,30)
+ const reviewing=!!$('reviewStep')
+ $('choices').innerHTML=matches.map(x=>{
+  const label=esc(x.name)+'<small>'+(x.prior?esc(x.prior)+' · ':'')+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>'
+  const action=reviewing?'stepProduct(this.dataset.product)':'choose('+i+',this.dataset.product)'
+  const pressed=reviewing?' aria-pressed="'+(reviewStep.p===x.id)+'"':''
+  return '<div class="pickRow">'+productThumb(x)+'<button class="choose" data-product="'+esc(x.id)+'" onclick="'+action+'"'+pressed+'>'+label+'</button></div>'
+ }).join('')||'没有找到配件'
+ $('choices').scrollTop=0
 }
-function choose(i,id){if(prod(id).price===null)return toast('请先在商品档案补售价');const lines=structuredClone(ord().lines);if(!lines[i])lines.push({word:prod(id).name,q:1,manualAddition:true,sourceRef:-1});if(lines[i].p!==id&&lines[i].side){
- const paired=divided(prod(id))
- if(!confirm(paired?'更换后保留原方向和单位，请确认适用。':'更换后按商品名称确定规格，不另标左右，请核对单位。'))return
- if(!paired)lines[i].side=''
-}if(lines[i].p!==id){
- if(lines[i].ai)lines[i].proposed??=lines[i].p||lines[i].suggestions?.[0]
- delete lines[i].conflict
- delete lines[i].learned
- delete lines[i].directionNote;delete lines[i].recommendation;delete lines[i].suggestions}selectPart(lines[i],prod(id));closeBox();save({lines})}
+function replacePart(line,x){
+ if(line.p!==x.id&&line.side){
+  const paired=divided(x)
+  if(!confirm(paired?'更换后保留方向和单位，请确认适用。':'更换后按商品名称确定规格，不另标左右，请核对单位。'))return false
+  if(!paired)line.side=''
+ }
+ if(line.p!==x.id){
+  if(line.ai)line.proposed??=line.p||line.suggestions?.[0]
+  delete line.conflict
+  delete line.learned
+  delete line.directionNote
+  delete line.recommendation
+  delete line.suggestions
+ }
+ selectPart(line,x)
+ return true
+}
+function choose(i,id){
+ const x=prod(id)
+ if(x.price===null)return toast('请先在商品档案补售价')
+ const lines=structuredClone(ord().lines)
+ if(!lines[i])lines.push({word:x.name,q:1,manualAddition:true,sourceRef:-1})
+ if(replacePart(lines[i],x)){closeBox();save({lines})}
+}
 function confirmOrder(){
  const o=ord()
  if(o.lines.some(l=>divided(prod(l.p))&&!['左','右'].includes(l.side)))return toast('请先为共用件选择左右方向')
