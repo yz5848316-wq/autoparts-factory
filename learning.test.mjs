@@ -363,3 +363,41 @@ test('逐条原文可追溯车型、拆分、备注和明确改量',async()=>{
  assert.deepEqual(source('后杠 2件，改成 5件，前杠 3件',['后杠']),['后杠 2件，改成 5件'])
  assert.deepEqual(source('前杠 2件，后杠 2件，前杠改为3件',['前杠']),['前杠 2件\n前杠改为3件'])
 })
+
+test('逐项点选立即保存，仅成功后前进，分侧不猜、合并件清空方向',async()=>{
+ const html=readFileSync('index.html','utf8')
+ const js=html.slice(html.indexOf('let reviewStep=null'),html.indexOf('function confirmOrder()'))
+ assert.match(js,/saveReviewStep\(this.dataset.product\)/)
+ assert.doesNotMatch(js,/保存此项|保存并继续|confirm\(/)
+ const step={id:1,v:1,ids:[1,0],pos:0}
+ const order={v:1,lines:[{q:3},{q:4,p:'old',ai:true,side:'左'}]}
+ const fields={reviewStep:{},stepProduct:{},stepDirection:{},stepAmount:{},stepMessage:{isConnected:true},
+  choices:{querySelectorAll:()=>[]},stepQty:{value:'6',valueAsNumber:6,validity:{valid:true}},stepSide:{value:'左'},msg:{textContent:'未保存'}}
+ let calls=0,advance=0
+ const {click,direction}=vm.runInNewContext(js+';reviewStep=step;moveReview=next;({click:saveReviewStep,direction:reviewDirection})',{
+  step,current:1,ord:()=>order,mine:()=>true,box:{open:true},$:k=>fields[k],structuredClone,
+  prod:id=>({id,price:1}),divided:x=>x.id==='pair',selectPart:(line,x)=>line.p=x.id,money:String,
+  next:()=>advance++,save:async({lines})=>{if(++calls===1)return false;order.lines=lines;order.v++;return true}
+ })
+ assert.equal(direction({word:'灯'},{text:'右灯 3件'}),'右')
+ assert.equal(direction({word:'左右各'}),'')
+ assert.equal(direction({side:'左',word:'左右各'}),'左')
+ await click('single')
+ assert.equal(advance,0)
+ assert.equal(order.lines[1].p,'old')
+ await Promise.all([click('single'),click('pair')])
+ assert.equal(calls,2)
+ assert.equal(advance,1)
+ assert.equal(order.lines[1].side,'')
+ assert.equal(order.lines[1].proposed,'old')
+ assert.equal(order.lines[1].q,6)
+ assert.equal(order.lines[0].q,3)
+ await click('pair')
+ assert.equal(order.lines[1].side,'左')
+ fields.stepSide.value=''
+ await click('pair')
+ assert.equal(order.lines[1].side,'')
+ fields.stepQty.validity.valid=false
+ await click('pair')
+ assert.equal(calls,4)
+})

@@ -1973,24 +1973,23 @@ function showReviewStep(){
  const {ids,pos}=reviewStep,o=ord(),i=ids[pos],line=o.lines[i]
  const row=draftAudit(o).rows[i]
  const source=orderCheck.sources(o.raw,o.lines)[i]
- const more=pos+1<ids.length
+ const side=reviewDirection(line,source)
  modal(`<div id="reviewStep">
   <div class="row"><h2 class="space">逐项核对　${pos+1} / ${ids.length}</h2>${auditBadge(row)}</div>
   <progress value="${pos+1}" max="${ids.length}" aria-label="核对进度"></progress>
   ${lineQuote(source,line,o.raw)}
   <div id="stepProduct"></div>
   <div class="row stepFields">
-   <label id="stepDirection">方向 <select id="stepSide"><option value="">请选择</option>${reviewSideOptions(line.side)}</select></label>
+   <label id="stepDirection">方向 <select id="stepSide"><option value="">请选择</option>${reviewSideOptions(side)}</select></label>
    <label>数量 <input class="qty" type="number" min="1" max="9999" id="stepQty" value="${line.q}" oninput="stepAmount()"></label>
    <b id="stepAmount"></b>
   </div>
   <input class="wide" id="search" aria-label="搜索商品" placeholder="搜索商品名或编号" oninput="choices(${i})">
   <div id="choices"></div>
-  <small role="status" id="stepMessage"></small>
   <div class="row stepActions">
    ${pos?btn('上一项','moveReview(-1)'):''}
    ${btn('跳过','moveReview(1)','link')}
-   ${btn(more?'保存并继续':'保存此项','saveReviewStep()','reviewPrimary space')}
+   <small class="space" role="status" id="stepMessage"></small>
   </div>
  </div>`)
  choices(i)
@@ -2003,12 +2002,17 @@ function moveReview(delta){
  if(reviewStep.pos>=reviewStep.ids.length){closeBox();return}
  showReviewStep()
 }
+function reviewDirection(line,source){
+ if(['左','右'].includes(line.side))return line.side
+ const sides=new Set([line.directionNote,line.word,source?.text].join(' ').match(/[左右]/g))
+ return sides.size===1?[...sides][0]:''
+}
 function stepProduct(id){
  const x=prod(id)
  reviewStep.p=id
  $('stepProduct').textContent=x?x.name+(x.code?' · '+x.code:''):'请选择配件'
  $('stepDirection').hidden=!x||!divided(x)
- $('stepMessage').textContent=x&&x.price==null?'请先在商品档案补售价':''
+ $('stepMessage').textContent=x&&x.price==null?'请先在商品档案补售价':'点商品即保存本项'
  for(const el of $('choices').querySelectorAll('button.choose'))el.setAttribute('aria-pressed',el.dataset.product===id)
  stepAmount()
 }
@@ -2016,21 +2020,23 @@ function stepAmount(){
  const x=prod(reviewStep.p),q=$('stepQty')
  $('stepAmount').textContent=x?.price!=null&&q.value&&q.validity.valid?'小计 '+money(x.price*q.valueAsNumber):''
 }
-async function saveReviewStep(){
+async function saveReviewStep(id){
  if(reviewStep.saving||!reviewCurrent())return
+ stepProduct(id)
  const step=reviewStep,i=step.ids[step.pos],x=prod(step.p),qty=$('stepQty')
  const message=$('stepMessage')
  if(!x||x.price==null){message.textContent=x?'请先在商品档案补售价':'请选择配件';return}
  if(!qty.value||!qty.validity.valid){message.textContent='请填写 1 到 9999 的整数数量';return}
- if(divided(x)&&!$('stepSide').value){message.textContent='请选择左右方向';return}
  const lines=structuredClone(ord().lines)
  lines[i].q=qty.valueAsNumber
- if(!replacePart(lines[i],x))return
- if(divided(x))lines[i].side=$('stepSide').value
+ replacePart(lines[i],x,$('stepSide').value)
  step.saving=true
  message.textContent='保存中…'
- const ok=await save({lines})
- step.saving=false
+ const panel=$('reviewStep')
+ panel.inert=true
+ let ok
+ try{ok=await save({lines})}
+ finally{step.saving=false;panel.inert=false}
  if(!box.open||!message.isConnected||step!==reviewStep)return
  if(!ok){message.textContent=$('msg').textContent||'保存失败，请重试';return}
  step.v=ord().v
@@ -2053,18 +2059,14 @@ function choices(i){
  const reviewing=!!$('reviewStep')
  $('choices').innerHTML=matches.map(x=>{
   const label=esc(x.name)+'<small>'+(x.prior?esc(x.prior)+' · ':'')+esc(x.historyLabel?x.historyLabel+' · ':'')+esc(x.code||'')+' · '+money(x.price)+'</small>'
-  const action=reviewing?'stepProduct(this.dataset.product)':'choose('+i+',this.dataset.product)'
+  const action=reviewing?'saveReviewStep(this.dataset.product)':'choose('+i+',this.dataset.product)'
   const pressed=reviewing?' aria-pressed="'+(reviewStep.p===x.id)+'"':''
   return '<div class="pickRow">'+productThumb(x)+'<button class="choose" data-product="'+esc(x.id)+'" onclick="'+action+'"'+pressed+'>'+label+'</button></div>'
  }).join('')||'没有找到配件'
  $('choices').scrollTop=0
 }
-function replacePart(line,x){
- if(line.p!==x.id&&line.side){
-  const paired=divided(x)
-  if(!confirm(paired?'更换后保留方向和单位，请确认适用。':'更换后按商品名称确定规格，不另标左右，请核对单位。'))return false
-  if(!paired)line.side=''
- }
+function replacePart(line,x,side=line.side){
+ line.side=divided(x)?side||'':''
  if(line.p!==x.id){
   if(line.ai)line.proposed??=line.p||line.suggestions?.[0]
   delete line.conflict
@@ -2074,14 +2076,14 @@ function replacePart(line,x){
   delete line.suggestions
  }
  selectPart(line,x)
- return true
 }
 function choose(i,id){
  const x=prod(id)
  if(x.price===null)return toast('请先在商品档案补售价')
  const lines=structuredClone(ord().lines)
  if(!lines[i])lines.push({word:x.name,q:1,manualAddition:true,sourceRef:-1})
- if(replacePart(lines[i],x)){closeBox();save({lines})}
+ replacePart(lines[i],x)
+ closeBox();save({lines})
 }
 function confirmOrder(){
  const o=ord()
